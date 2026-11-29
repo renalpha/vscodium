@@ -1,0 +1,196 @@
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverGit.contribution.ts b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverGit.contribution.ts
+new file mode 100644
+index 00000000..29dd6286
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverGit.contribution.ts
+@@ -0,0 +1,115 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the workbench side of the Git integration.
++ *
++ *  The integration itself is the built-in extension `exdeliver.exdeliver-git` (Commit and Git
++ *  tool windows, Branches popup…). Two things only the workbench can do are done here:
++ *
++ *  - the Git widget of the title bar: it shows the branch the extension reports (context key
++ *    `exdeliverGit.branchLabel`) and opens the Branches popup (command `exdeliverGit.branches`);
++ *  - the built-in Source Control view and its status bar items make way for those tool
++ *    windows, unless the setting `exdeliverGit.replaceSourceControl` is switched off.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import './media/exdeliverGit.css';
++import { $, addDisposableListener, append, EventType } from '../../../../base/browser/dom.js';
++import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
++import { mainWindow } from '../../../../base/browser/window.js';
++import { Codicon } from '../../../../base/common/codicons.js';
++import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { ThemeIcon } from '../../../../base/common/themables.js';
++import { localize } from '../../../../nls.js';
++import { ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
++import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
++import { IHoverService } from '../../../../platform/hover/browser/hover.js';
++import { Registry } from '../../../../platform/registry/common/platform.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++import { Extensions as ViewExtensions, IViewContainersRegistry, IViewsRegistry } from '../../../common/views.js';
++import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
++import { ILifecycleService, LifecyclePhase } from '../../../services/lifecycle/common/lifecycle.js';
++
++const BRANCHES_COMMAND = 'exdeliverGit.branches';
++const BRANCH_CONTEXT_KEY = 'exdeliverGit.branchLabel';
++const BRANCH_CONTEXT_KEYS = new Set([BRANCH_CONTEXT_KEY]);
++const REPLACE_SETTING = 'exdeliverGit.replaceSourceControl';
++const SCM_VIEWLET_ID = 'workbench.view.scm';
++
++class ExdeliverGitWorkbench extends Disposable implements IWorkbenchContribution {
++
++	static readonly ID = 'workbench.contrib.exdeliverGit';
++
++	private button: HTMLButtonElement | undefined;
++	private label: HTMLElement | undefined;
++
++	constructor(
++		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
++		@IContextKeyService private readonly contextKeyService: IContextKeyService,
++		@ICommandService private readonly commandService: ICommandService,
++		@IConfigurationService configurationService: IConfigurationService,
++		@IHoverService private readonly hoverService: IHoverService,
++		@ILifecycleService lifecycleService: ILifecycleService,
++	) {
++		super();
++
++		// The setting belongs to the extension, which is not loaded yet: only an explicit
++		// `false` keeps the built-in view.
++		if (configurationService.getValue(REPLACE_SETTING) !== false) {
++			this.retireSourceControl();
++		}
++		// the title bar fills its left side while the workbench is created: the widget follows it
++		lifecycleService.when(LifecyclePhase.Restored).then(() => {
++			if (!this._store.isDisposed) {
++				this.createWidget();
++			}
++		}, onUnexpectedError);
++	}
++
++	/** Takes the Source Control views away; their container hides itself when it is empty. */
++	private retireSourceControl(): void {
++		const container = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).get(SCM_VIEWLET_ID);
++		if (container) {
++			const views = Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry);
++			views.deregisterViews(views.getViews(container), container);
++		}
++		// its status bar items (branch, synchronize) are replaced by the widget
++		this.layoutService.mainContainer.classList.add('exdeliver-git');
++	}
++
++	private createWidget(): void {
++		const left = this.layoutService.getContainer(mainWindow, Parts.TITLEBAR_PART)?.querySelector<HTMLElement>('.titlebar-left');
++		if (!left) {
++			return;
++		}
++		this.button = append(left, $<HTMLButtonElement>('button.exdeliver-git-widget'));
++		append(this.button, $(`span${ThemeIcon.asCSSSelector(Codicon.gitBranch)}`));
++		this.label = append(this.button, $('span.exdeliver-git-widget-label'));
++		append(this.button, $(`span.exdeliver-git-widget-chevron${ThemeIcon.asCSSSelector(Codicon.chevronDown)}`));
++		this._register(addDisposableListener(this.button, EventType.CLICK, () => {
++			this.commandService.executeCommand(BRANCHES_COMMAND).then(undefined, onUnexpectedError);
++		}));
++		this._register(this.hoverService.setupManagedHover(getDefaultHoverDelegate('mouse'), this.button, () => {
++			const branch = this.contextKeyService.getContextKeyValue<string>(BRANCH_CONTEXT_KEY);
++			return branch ? localize('exdeliver.git.widget', "Git Branch: {0}", branch) : localize('exdeliver.git.widget.none', "Version Control");
++		}));
++		this._register(this.contextKeyService.onDidChangeContext(e => {
++			if (e.affectsSome(BRANCH_CONTEXT_KEYS)) {
++				this.update();
++			}
++		}));
++		this.update();
++	}
++
++	private update(): void {
++		if (!this.button || !this.label) {
++			return;
++		}
++		// undefined: the extension has not reported yet; '': no repository in this window
++		const branch = this.contextKeyService.getContextKeyValue<string>(BRANCH_CONTEXT_KEY);
++		this.button.style.display = branch === undefined ? 'none' : '';
++		this.label.textContent = branch || localize('exdeliver.git.widget.none', "Version Control");
++	}
++}
++
++registerWorkbenchContribution2(ExdeliverGitWorkbench.ID, ExdeliverGitWorkbench, WorkbenchPhase.BlockRestore);
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverGit.css b/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverGit.css
+new file mode 100644
+index 00000000..ef1e6a23
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverGit.css
+@@ -0,0 +1,56 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the Git widget of the title bar, and the status bar without the
++ *  built-in Source Control items.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++.exdeliver-git-widget {
++	position: relative;
++	z-index: 2500;
++	display: flex;
++	flex-shrink: 1;
++	align-items: center;
++	gap: 5px;
++	min-width: 0;
++	max-width: 260px;
++	height: 22px;
++	margin-left: 8px;
++	padding: 0 8px;
++	border: 0;
++	border-radius: 5px;
++	background: transparent;
++	color: inherit;
++	font-family: inherit;
++	font-size: 12px;
++	cursor: pointer;
++	-webkit-app-region: no-drag;
++}
++
++.exdeliver-git-widget:hover {
++	background-color: var(--vscode-toolbar-hoverBackground);
++}
++
++.exdeliver-git-widget:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++
++.exdeliver-git-widget > .codicon {
++	font-size: 14px;
++	opacity: 0.8;
++}
++
++.exdeliver-git-widget > .exdeliver-git-widget-chevron {
++	font-size: 11px;
++	opacity: 0.6;
++}
++
++.exdeliver-git-widget-label {
++	overflow: hidden;
++	text-overflow: ellipsis;
++	white-space: nowrap;
++}
++
++.monaco-workbench.exdeliver-git .part.statusbar .statusbar-item[id^="status.scm."] {
++	display: none;
++}
+diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
+--- a/src/vs/workbench/workbench.common.main.ts
++++ b/src/vs/workbench/workbench.common.main.ts
+@@ -283,6 +283,9 @@
+ 
+ // SCM
+ import './contrib/scm/browser/scm.contribution.js';
++
++// EXdeliver Git
++import './contrib/exdeliverAgent/browser/exdeliverGit.contribution.js';
+ import './contrib/scm/browser/quickDiff.contribution.js';
+ import './contrib/scm/browser/scm.service.contribution.js';
+ 

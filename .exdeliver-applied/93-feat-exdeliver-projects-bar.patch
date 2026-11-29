@@ -1,0 +1,1614 @@
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverProjects.css b/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverProjects.css
+new file mode 100644
+index 00000000..ff10b24a
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/browser/media/exdeliverProjects.css
+@@ -0,0 +1,563 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the projects bar — a row of the title bar part, and the glass panel
++ *  that slides down from it.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++/* The title bar part is one row taller in the main window; its own row keeps its height. */
++.monaco-workbench .part.titlebar.exdeliver-has-strip {
++	position: relative;
++}
++
++/* The first row is the same glass as the row under it, a shade darker, so the two read
++ * as one bar with the title on top. */
++.monaco-workbench .part.titlebar.exdeliver-has-strip > .titlebar-container {
++	height: calc(100% - 28px);
++	align-self: flex-start;
++	background: linear-gradient(180deg, rgba(0, 0, 0, 0.3), rgba(0, 0, 0, 0.2));
++	-webkit-backdrop-filter: blur(18px) saturate(150%);
++	backdrop-filter: blur(18px) saturate(150%);
++}
++
++.monaco-workbench.vs .part.titlebar.exdeliver-has-strip > .titlebar-container,
++.monaco-workbench.hc-light .part.titlebar.exdeliver-has-strip > .titlebar-container {
++	background: linear-gradient(180deg, rgba(0, 0, 0, 0.07), rgba(0, 0, 0, 0.04));
++}
++
++/* --- closed: the project of this window, and what it is ---------------------------------- */
++
++.monaco-workbench .part.titlebar > .exdeliver-projects-strip {
++	position: absolute;
++	left: 0;
++	right: 0;
++	bottom: 0;
++	/* Over the window's drag region, under what drops from the title bar: the command
++	 * centre's list and the menus open at 2550 and have to cover this row. */
++	z-index: 2500;
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	padding: 0 14px;
++	box-sizing: border-box;
++	border-top: 1px solid rgba(255, 255, 255, 0.06);
++	background: linear-gradient(180deg, rgba(255, 255, 255, 0.045), rgba(255, 255, 255, 0.015));
++	color: var(--vscode-titleBar-activeForeground);
++	font-size: 12px;
++	white-space: nowrap;
++	overflow: hidden;
++	cursor: pointer;
++	-webkit-app-region: no-drag;
++	-webkit-backdrop-filter: blur(18px) saturate(150%);
++	backdrop-filter: blur(18px) saturate(150%);
++	transition: background-color 160ms ease;
++}
++
++.monaco-workbench.vs .part.titlebar > .exdeliver-projects-strip,
++.monaco-workbench.hc-light .part.titlebar > .exdeliver-projects-strip {
++	border-top-color: rgba(0, 0, 0, 0.08);
++	background: linear-gradient(180deg, rgba(0, 0, 0, 0.03), rgba(0, 0, 0, 0.01));
++}
++
++.monaco-workbench .part.titlebar > .exdeliver-projects-strip:hover {
++	background-color: rgba(255, 255, 255, 0.05);
++}
++
++.monaco-workbench .part.titlebar > .exdeliver-projects-strip:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++
++.exdeliver-projects-chevron {
++	font-size: 14px !important;
++	opacity: 0.7;
++	transition: transform 260ms cubic-bezier(0.2, 0.85, 0.2, 1);
++}
++
++.exdeliver-projects-strip.is-open .exdeliver-projects-chevron {
++	transform: rotate(180deg);
++}
++
++.exdeliver-projects-name {
++	font-weight: 600;
++	letter-spacing: -0.005em;
++}
++
++.exdeliver-projects-name.is-empty {
++	font-weight: 400;
++	opacity: 0.6;
++}
++
++.exdeliver-projects-group {
++	opacity: 0.6;
++}
++
++.exdeliver-projects-group::before {
++	content: '·';
++	margin-right: 8px;
++}
++
++.exdeliver-projects-quick {
++	display: flex;
++	align-items: center;
++	gap: 2px;
++	margin-left: auto;
++}
++
++.exdeliver-projects-quick-button {
++	display: grid;
++	place-items: center;
++	width: 22px;
++	height: 22px;
++	padding: 0;
++	border: 0;
++	border-radius: 6px;
++	background: transparent;
++	color: inherit;
++	font-size: 14px !important;
++	opacity: 0.65;
++	cursor: pointer;
++	transition: opacity 140ms ease, background-color 140ms ease;
++}
++
++.exdeliver-projects-quick-button:hover {
++	opacity: 1;
++	background: rgba(255, 255, 255, 0.12);
++}
++
++.exdeliver-projects-quick-button:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++
++.exdeliver-projects-count {
++	margin-left: 6px;
++	opacity: 0.55;
++	font-size: 11px;
++}
++
++/* --- opened: what stands before the projects ---------------------------------------------- */
++
++.exdeliver-projects-actions {
++	flex: 0 0 auto;
++	display: flex;
++	flex-direction: column;
++	justify-content: center;
++	gap: 7px;
++	width: 196px;
++	padding-right: 22px;
++	border-right: 1px solid rgba(255, 255, 255, 0.08);
++}
++
++.exdeliver-projects-actions + .exdeliver-projects-cluster {
++	padding-left: 0;
++	border-left: 0;
++}
++
++.exdeliver-projects-button {
++	display: flex;
++	align-items: center;
++	gap: 8px;
++	min-height: 30px;
++	padding: 0 12px;
++	border: 0;
++	border-radius: 10px;
++	background: rgba(255, 255, 255, 0.07);
++	color: var(--vscode-foreground);
++	font-family: inherit;
++	font-size: 12px;
++	font-weight: 600;
++	text-align: left;
++	white-space: nowrap;
++	overflow: hidden;
++	cursor: pointer;
++	transition: background-color 140ms ease, filter 140ms ease;
++}
++
++.exdeliver-projects-button > span:last-child {
++	overflow: hidden;
++	text-overflow: ellipsis;
++}
++
++.exdeliver-projects-button:hover {
++	background: rgba(255, 255, 255, 0.13);
++}
++
++.exdeliver-projects-button:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: 1px;
++}
++
++.exdeliver-projects-button.is-primary {
++	background: var(--vscode-button-background);
++	color: var(--vscode-button-foreground);
++}
++
++.exdeliver-projects-button.is-primary:hover {
++	background: var(--vscode-button-background);
++	filter: brightness(1.12);
++}
++
++/* Where projects are kept: said quietly, and a click away from being changed. */
++.exdeliver-projects-button.is-directory {
++	background: transparent;
++	font-weight: 500;
++	opacity: 0.72;
++}
++
++.exdeliver-projects-button.is-directory:hover {
++	background: rgba(255, 255, 255, 0.07);
++	opacity: 1;
++}
++
++.monaco-workbench.vs .exdeliver-projects-button:not(.is-primary),
++.monaco-workbench.hc-light .exdeliver-projects-button:not(.is-primary) {
++	background: rgba(0, 0, 0, 0.05);
++}
++
++/* A tag: its colour as a dot and a wash, its name in the text colour. */
++.exdeliver-tag {
++	display: inline-flex;
++	align-items: center;
++	gap: 5px;
++	height: 17px;
++	padding: 0 8px 0 7px;
++	border-radius: 9px;
++	background: color-mix(in srgb, var(--exd-tag) 20%, transparent);
++	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--exd-tag) 45%, transparent);
++	font-size: 10.5px;
++	font-weight: 600;
++	letter-spacing: 0.02em;
++	line-height: 17px;
++}
++
++.exdeliver-tag::before {
++	content: '';
++	width: 6px;
++	height: 6px;
++	border-radius: 50%;
++	background: var(--exd-tag);
++}
++
++/* --- opened: the panel ------------------------------------------------------------------ */
++
++/* The opening it slides out of: under the title bar part, never more than a fifth of the
++ * window, and in no one's way while it is closed. */
++.monaco-workbench > .exdeliver-projects-drop {
++	position: absolute;
++	left: 0;
++	right: 0;
++	z-index: 30;
++	height: 20%;
++	overflow: hidden;
++	pointer-events: none;
++	container-type: size;
++}
++
++.monaco-workbench > .exdeliver-projects-drop.is-open {
++	pointer-events: auto;
++}
++
++.exdeliver-projects-panel {
++	height: 100%;
++	box-sizing: border-box;
++	border-bottom: 1px solid rgba(255, 255, 255, 0.1);
++	background: rgba(14, 21, 35, 0.72);
++	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.06);
++	color: var(--vscode-foreground);
++	-webkit-backdrop-filter: blur(34px) saturate(160%);
++	backdrop-filter: blur(34px) saturate(160%);
++	transform: translateY(-102%);
++	transition: transform 340ms cubic-bezier(0.2, 0.85, 0.2, 1);
++}
++
++.exdeliver-projects-drop.is-open > .exdeliver-projects-panel {
++	transform: translateY(0);
++}
++
++.monaco-workbench.vs .exdeliver-projects-panel,
++.monaco-workbench.hc-light .exdeliver-projects-panel {
++	border-bottom-color: rgba(0, 0, 0, 0.1);
++	background: rgba(248, 250, 253, 0.8);
++	box-shadow: 0 24px 60px rgba(20, 40, 80, 0.18);
++}
++
++.exdeliver-projects-list {
++	display: flex;
++	align-items: stretch;
++	gap: 22px;
++	height: 100%;
++	padding: 9px 18px 11px;
++	box-sizing: border-box;
++	overflow-x: auto;
++	overflow-y: hidden;
++	scrollbar-width: none;
++}
++
++.exdeliver-projects-list::-webkit-scrollbar {
++	display: none;
++}
++
++/* A group: its name over its projects; a hairline sets it off from the next. */
++.exdeliver-projects-cluster {
++	flex: 0 0 auto;
++	display: flex;
++	flex-direction: column;
++	min-height: 0;
++}
++
++.exdeliver-projects-cluster + .exdeliver-projects-cluster {
++	padding-left: 22px;
++	border-left: 1px solid rgba(255, 255, 255, 0.08);
++}
++
++.exdeliver-projects-cluster-title {
++	flex: 0 0 auto;
++	margin-bottom: 7px;
++	font-size: 10.5px;
++	font-weight: 700;
++	letter-spacing: 0.08em;
++	text-transform: uppercase;
++	opacity: 0.6;
++}
++
++.exdeliver-projects-row {
++	flex: 1;
++	display: flex;
++	align-items: stretch;
++	gap: 12px;
++	min-height: 0;
++}
++
++/* --- a project ---------------------------------------------------------------------------- */
++
++.exdeliver-project {
++	flex: 0 0 auto;
++	display: flex;
++	flex-direction: column;
++	gap: 3px;
++	width: 248px;
++	padding: 8px 12px;
++	box-sizing: border-box;
++	border: 1px solid rgba(255, 255, 255, 0.08);
++	border-radius: 14px;
++	background: rgba(255, 255, 255, 0.045);
++	box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.07);
++	overflow: hidden;
++	cursor: pointer;
++	outline: none;
++	transition: transform 220ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 160ms ease, border-color 160ms ease;
++}
++
++.exdeliver-project:hover,
++.exdeliver-project:focus-visible {
++	transform: translateY(-2px);
++	background: rgba(255, 255, 255, 0.08);
++	border-color: rgba(255, 255, 255, 0.18);
++}
++
++.exdeliver-project:focus-visible {
++	border-color: var(--vscode-focusBorder);
++}
++
++.exdeliver-project.is-current {
++	border-color: color-mix(in srgb, var(--vscode-button-background) 70%, transparent);
++	background: color-mix(in srgb, var(--vscode-button-background) 14%, transparent);
++}
++
++.exdeliver-project.is-missing {
++	opacity: 0.55;
++}
++
++.monaco-workbench.vs .exdeliver-project,
++.monaco-workbench.hc-light .exdeliver-project {
++	border-color: rgba(0, 0, 0, 0.08);
++	background: rgba(255, 255, 255, 0.7);
++}
++
++.exdeliver-project-head {
++	display: flex;
++	align-items: center;
++	gap: 6px;
++	min-width: 0;
++}
++
++.exdeliver-project-name {
++	flex: 1;
++	min-width: 0;
++	font-size: 13px;
++	font-weight: 650;
++	letter-spacing: -0.01em;
++	overflow: hidden;
++	text-overflow: ellipsis;
++	white-space: nowrap;
++}
++
++/* What the processes working inside an open project use. It changes every few seconds, so
++ * its digits keep their width. */
++.exdeliver-usage {
++	display: none;
++	margin-left: auto;
++	padding: 0 7px;
++	border-radius: 8px;
++	background: rgba(255, 255, 255, 0.07);
++	font-size: 10.5px;
++	font-weight: 600;
++	font-variant-numeric: tabular-nums;
++	line-height: 17px;
++	white-space: nowrap;
++}
++
++.exdeliver-usage.is-shown {
++	display: inline-block;
++}
++
++.exdeliver-projects-strip > .exdeliver-usage {
++	margin-left: 4px;
++	opacity: 0.8;
++}
++
++/* "open" is said of a project that a window of this IDE has open. */
++.exdeliver-project-here {
++	display: none;
++	flex: 0 0 auto;
++	padding: 0 6px;
++	border-radius: 7px;
++	background: var(--vscode-button-background);
++	color: var(--vscode-button-foreground);
++	font-size: 9.5px;
++	font-weight: 700;
++	letter-spacing: 0.05em;
++	line-height: 15px;
++	text-transform: uppercase;
++}
++
++.exdeliver-project.is-open .exdeliver-project-here,
++.exdeliver-project.is-current .exdeliver-project-here {
++	display: inline-block;
++}
++
++.exdeliver-project-action {
++	flex: 0 0 auto;
++	display: none;
++	place-items: center;
++	width: 20px;
++	height: 22px;
++	padding: 0;
++	border: 0;
++	border-radius: 6px;
++	background: transparent;
++	color: inherit;
++	font-size: 14px !important;
++	opacity: 0;
++	cursor: pointer;
++	transition: opacity 140ms ease, background-color 140ms ease;
++}
++
++/* The three buttons take the place of the "open" mark while the card is pointed at. */
++.exdeliver-project:hover .exdeliver-project-action,
++.exdeliver-project:focus-within .exdeliver-project-action {
++	display: grid;
++	opacity: 0.75;
++}
++
++.exdeliver-project:hover .exdeliver-project-here,
++.exdeliver-project:focus-within .exdeliver-project-here {
++	display: none;
++}
++
++.exdeliver-project-action:hover {
++	opacity: 1 !important;
++	background: rgba(255, 255, 255, 0.12);
++}
++
++.exdeliver-project-path {
++	font-size: 10.5px;
++	opacity: 0.55;
++	overflow: hidden;
++	text-overflow: ellipsis;
++	white-space: nowrap;
++}
++
++.exdeliver-project-tags {
++	display: flex;
++	flex-wrap: wrap;
++	gap: 4px;
++	min-height: 17px;
++	overflow: hidden;
++}
++
++.exdeliver-project-stacks {
++	display: flex;
++	align-items: center;
++	gap: 5px;
++	min-height: 20px;
++}
++
++/* A language: its glyph in the Seti font. A framework the font does not have: its short
++ * name on its colour. */
++.exdeliver-stack.is-glyph {
++	font-family: 'exdeliver-seti';
++	font-size: 22px;
++	line-height: 20px;
++	width: 20px;
++	text-align: center;
++}
++
++.exdeliver-stack.is-name {
++	display: inline-grid;
++	place-items: center;
++	min-width: 20px;
++	height: 18px;
++	padding: 0 4px;
++	box-sizing: border-box;
++	border-radius: 5px;
++	background: var(--exd-stack);
++	color: #fff;
++	font-size: 9.5px;
++	font-weight: 700;
++	letter-spacing: 0.01em;
++}
++
++.exdeliver-project-dates {
++	display: flex;
++	flex-direction: column;
++	margin-top: auto;
++	font-size: 10.5px;
++	line-height: 1.45;
++	opacity: 0.68;
++	white-space: nowrap;
++	overflow: hidden;
++}
++
++/* A fifth of a small window is not much: a card gives up where its folder is, and then
++ * puts its two dates on one line. */
++@container (max-height: 172px) {
++	.exdeliver-project-path {
++		display: none;
++	}
++}
++
++@container (max-height: 156px) {
++	.exdeliver-projects-actions {
++		gap: 4px;
++	}
++
++	.exdeliver-projects-button {
++		min-height: 26px;
++	}
++
++	.exdeliver-project-dates {
++		flex-direction: row;
++		gap: 10px;
++	}
++
++	.exdeliver-projects-cluster-title {
++		margin-bottom: 4px;
++	}
++}
++
++.monaco-workbench.monaco-reduce-motion .exdeliver-projects-panel,
++.monaco-workbench.monaco-reduce-motion .exdeliver-project,
++.monaco-workbench.monaco-reduce-motion .exdeliver-projects-chevron {
++	transition: none;
++}
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverProjectsBar.contribution.ts b/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverProjectsBar.contribution.ts
+new file mode 100644
+index 00000000..98c03bc2
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverProjectsBar.contribution.ts
+@@ -0,0 +1,1039 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the projects bar.
++ *
++ *  A full-width bar under the title bar, in every mode. Closed, it is one row of the title
++ *  bar part that names the project of this window and shows its tags. Opened, a glass panel
++ *  slides down from it — never more than a fifth of the window — with every project side by
++ *  side: when it was created and last changed, the languages and frameworks it uses, its tags
++ *  (APP, API, Frontend…) and the group it belongs to. A click on a project asks whether to
++ *  open it here or in a new window.
++ *
++ *  "Every project" is the folders this IDE has opened (its recently-opened list) and the one
++ *  that is open now. Tags and groups are the user's own and are kept in the IDE's storage.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import '../browser/media/exdeliverProjects.css';
++import { $, addDisposableListener, append, clearNode, EventType } from '../../../../base/browser/dom.js';
++import { createStyleSheet } from '../../../../base/browser/domStylesheets.js';
++import { mainWindow } from '../../../../base/browser/window.js';
++import { Codicon } from '../../../../base/common/codicons.js';
++import { fromNow } from '../../../../base/common/date.js';
++import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { FileAccess } from '../../../../base/common/network.js';
++import { basename, dirname } from '../../../../base/common/path.js';
++import { ThemeIcon } from '../../../../base/common/themables.js';
++import { URI } from '../../../../base/common/uri.js';
++import { localize, localize2 } from '../../../../nls.js';
++import { MenuRegistry } from '../../../../platform/actions/common/actions.js';
++import { CommandsRegistry } from '../../../../platform/commands/common/commands.js';
++import { ConfigurationTarget, IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
++import { ConfigurationScope, Extensions as ConfigurationExtensions, IConfigurationRegistry } from '../../../../platform/configuration/common/configurationRegistry.js';
++import { IDialogService, IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
++import { IFileService } from '../../../../platform/files/common/files.js';
++import { INotificationService } from '../../../../platform/notification/common/notification.js';
++import { IQuickInputService, IQuickPickItem, QuickPickInput } from '../../../../platform/quickinput/common/quickInput.js';
++import { Registry } from '../../../../platform/registry/common/platform.js';
++import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
++import { INativeHostService } from '../../../../platform/native/common/native.js';
++import { isSingleFolderWorkspaceIdentifier, IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
++import { isRecentFolder, IWorkspacesService } from '../../../../platform/workspaces/common/workspaces.js';
++import { EXDELIVER_PROJECTS_STRIP_HEIGHT } from '../../../browser/parts/titlebar/exdeliverModeSwitch.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
++import { IHostService } from '../../../services/host/browser/host.js';
++import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
++import { IExdeliverProjectUsage } from '../common/exdeliverCoreHost.js';
++import { ExdeliverCoreHostContribution } from './exdeliverCoreHost.contribution.js';
++
++export const EXDELIVER_TOGGLE_PROJECTS_COMMAND = 'exdeliver.toggleProjects';
++export const EXDELIVER_OPEN_PROJECT_COMMAND = 'exdeliver.openProject';
++export const EXDELIVER_NEW_PROJECT_COMMAND = 'exdeliver.newProject';
++export const EXDELIVER_PROJECTS_DIRECTORY_COMMAND = 'exdeliver.setProjectsDirectory';
++
++/** Where this machine keeps its projects: new ones are made there, and its folders are listed. */
++const DIRECTORY_SETTING = 'exdeliver.projects.directory';
++
++/** What the user said about a project. */
++const META_STORAGE_KEY = 'exdeliver.projects.meta';
++/** How many projects the bar lists. */
++const PROJECT_LIMIT = 40;
++/** How many folders are looked at to find them. */
++const CANDIDATE_LIMIT = 400;
++/** How long what was read from a project's folder is believed. */
++const INFO_TTL = 60_000;
++/** How often what the open projects' processes use is read: while the bar is open, and while it is closed. */
++const USAGE_INTERVAL_OPEN = 4_000;
++const USAGE_INTERVAL_CLOSED = 15_000;
++/** How many language and framework marks one project shows. */
++const STACK_LIMIT = 7;
++
++/** The tags offered for every project, in their colours. A project may also carry tags of its own. */
++const PRESET_TAGS: readonly { readonly name: string; readonly color: string }[] = [
++	{ name: 'APP', color: '#2fb5a8' },
++	{ name: 'API', color: '#8b5cf6' },
++	{ name: 'Frontend', color: '#3b82f6' },
++	{ name: 'Backend', color: '#f97316' },
++	{ name: 'Client', color: '#ec4899' },
++	{ name: 'Server', color: '#22c55e' },
++];
++
++/**
++ * A language or framework a project uses. `seti` names its glyph in the Seti icon font
++ * the IDE ships; where that font has none, the mark is its short name on its colour.
++ */
++interface IStack {
++	readonly id: string;
++	readonly label: string;
++	readonly seti?: string;
++	readonly short?: string;
++	readonly color?: string;
++}
++
++const STACKS: Record<string, IStack> = {
++	php: { id: 'php', label: 'PHP', seti: '_php' },
++	laravel: { id: 'laravel', label: 'Laravel', short: 'Lv', color: '#ef4444' },
++	symfony: { id: 'symfony', label: 'Symfony', short: 'Sf', color: '#475569' },
++	javascript: { id: 'javascript', label: 'JavaScript', seti: '_javascript' },
++	typescript: { id: 'typescript', label: 'TypeScript', seti: '_typescript' },
++	vue: { id: 'vue', label: 'Vue', seti: '_vue' },
++	nuxt: { id: 'nuxt', label: 'Nuxt', short: 'Nx', color: '#10b981' },
++	react: { id: 'react', label: 'React', seti: '_react' },
++	next: { id: 'next', label: 'Next.js', short: 'N', color: '#334155' },
++	svelte: { id: 'svelte', label: 'Svelte', seti: '_svelte' },
++	angular: { id: 'angular', label: 'Angular', short: 'Ng', color: '#dc2626' },
++	vite: { id: 'vite', label: 'Vite', seti: '_vite' },
++	tailwind: { id: 'tailwind', label: 'Tailwind CSS', short: 'Tw', color: '#06b6d4' },
++	inertia: { id: 'inertia', label: 'Inertia', short: 'In', color: '#7c3aed' },
++	electron: { id: 'electron', label: 'Electron', short: 'El', color: '#0891b2' },
++	fastify: { id: 'fastify', label: 'Fastify', short: 'Fy', color: '#52525b' },
++	express: { id: 'express', label: 'Express', short: 'Ex', color: '#52525b' },
++	python: { id: 'python', label: 'Python', seti: '_python' },
++	django: { id: 'django', label: 'Django', short: 'Dj', color: '#15803d' },
++	fastapi: { id: 'fastapi', label: 'FastAPI', short: 'Fa', color: '#0d9488' },
++	flask: { id: 'flask', label: 'Flask', short: 'Fl', color: '#57534e' },
++	go: { id: 'go', label: 'Go', seti: '_go' },
++	rust: { id: 'rust', label: 'Rust', seti: '_rust' },
++	ruby: { id: 'ruby', label: 'Ruby', seti: '_ruby' },
++	rails: { id: 'rails', label: 'Rails', short: 'Ra', color: '#b91c1c' },
++	java: { id: 'java', label: 'Java', seti: '_java' },
++	kotlin: { id: 'kotlin', label: 'Kotlin', seti: '_kotlin' },
++	csharp: { id: 'csharp', label: 'C# / .NET', seti: '_c-sharp' },
++	swift: { id: 'swift', label: 'Swift', seti: '_swift' },
++	dart: { id: 'dart', label: 'Dart / Flutter', seti: '_dart' },
++	elixir: { id: 'elixir', label: 'Elixir', seti: '_elixir' },
++	docker: { id: 'docker', label: 'Docker', seti: '_docker' },
++	terraform: { id: 'terraform', label: 'Terraform', seti: '_terraform' },
++	kubernetes: { id: 'kubernetes', label: 'Kubernetes', short: 'K8', color: '#2563eb' },
++};
++
++interface IProjectMeta {
++	tags?: string[];
++	group?: string;
++	hidden?: boolean;
++}
++
++interface IProjectInfo {
++	readonly at: number;
++	readonly created?: number;
++	readonly modified?: number;
++	readonly stacks: readonly string[];
++	readonly missing?: boolean;
++}
++
++interface IProject {
++	readonly path: string;
++	readonly uri: URI;
++	readonly name: string;
++	/** Open in this window. */
++	readonly current: boolean;
++}
++
++interface IChoice extends IQuickPickItem {
++	readonly value: string;
++}
++
++/** Folders that say nothing about when a project was last worked on. */
++const NOT_WORK = new Set(['node_modules', 'vendor', '.git', '.idea', '.vscode', '.DS_Store', 'dist', 'build', 'out', '.cache', 'storage']);
++
++function tagColor(tag: string): string {
++	const preset = PRESET_TAGS.find(candidate => candidate.name.toLowerCase() === tag.toLowerCase());
++	if (preset) {
++		return preset.color;
++	}
++	// A tag of the user's own keeps one colour for as long as it has its name.
++	let hash = 0;
++	for (const char of tag) {
++		hash = (hash * 31 + char.charCodeAt(0)) % 360;
++	}
++	return `hsl(${hash} 62% 52%)`;
++}
++
++class ExdeliverProjectsBar extends Disposable implements IWorkbenchContribution {
++
++	static readonly ID = 'workbench.contrib.exdeliverProjectsBar';
++
++	static instance: ExdeliverProjectsBar | undefined;
++
++	private readonly strip = $('.exdeliver-projects-strip');
++	private readonly drop = $('.exdeliver-projects-drop');
++	private readonly panel = append(this.drop, $('.exdeliver-projects-panel'));
++	private readonly list = append(this.panel, $('.exdeliver-projects-list'));
++
++	private open = false;
++	/** The folders that are open in a window of this IDE, this one or another. */
++	private openPaths = new Set<string>();
++	private usage: Record<string, IExdeliverProjectUsage> = {};
++	private usageTimer: ReturnType<typeof setTimeout> | undefined;
++	private refreshing: Promise<void> | undefined;
++	private refreshAgain = false;
++	private projects: IProject[] = [];
++	private readonly info = new Map<string, IProjectInfo>();
++	private readonly loading = new Set<string>();
++	private seti: Record<string, { fontCharacter?: string; fontColor?: string }> | undefined;
++
++	constructor(
++		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
++		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
++		@IWorkspacesService private readonly workspacesService: IWorkspacesService,
++		@IFileService private readonly fileService: IFileService,
++		@IStorageService private readonly storageService: IStorageService,
++		@IHostService private readonly hostService: IHostService,
++		@IDialogService private readonly dialogService: IDialogService,
++		@IQuickInputService private readonly quickInputService: IQuickInputService,
++		@INativeWorkbenchEnvironmentService private readonly environmentService: INativeWorkbenchEnvironmentService,
++		@IConfigurationService private readonly configurationService: IConfigurationService,
++		@IFileDialogService private readonly fileDialogService: IFileDialogService,
++		@INotificationService private readonly notificationService: INotificationService,
++		@INativeHostService private readonly nativeHostService: INativeHostService,
++	) {
++		super();
++		ExdeliverProjectsBar.instance = this;
++
++		this.panel.setAttribute('role', 'region');
++		this.panel.setAttribute('aria-label', localize('exdeliver.projects', "Projects"));
++		this._register(addDisposableListener(this.strip, EventType.CLICK, () => this.toggle()));
++		this._register(addDisposableListener(this.panel, EventType.KEY_DOWN, event => {
++			if (event.key === 'Escape') {
++				event.preventDefault();
++				event.stopPropagation();
++				this.toggle(false);
++			}
++		}));
++		// A wheel turned down or up over the list moves it right or left, as on the shelves.
++		this._register(addDisposableListener(this.list, 'wheel', (event: WheelEvent) => {
++			if (event.ctrlKey || Math.abs(event.deltaX) >= Math.abs(event.deltaY)) {
++				return;
++			}
++			const end = this.list.scrollWidth - this.list.clientWidth;
++			if (event.deltaY > 0 ? this.list.scrollLeft < end - 1 : this.list.scrollLeft > 1) {
++				event.preventDefault();
++				this.list.scrollLeft += event.deltaY * (event.deltaMode === 1 ? 40 : 1);
++			}
++		}, { passive: false }));
++
++		this._register(this.workspaceContextService.onDidChangeWorkspaceFolders(() => this.refresh()));
++		this._register(this.configurationService.onDidChangeConfiguration(e => {
++			if (e.affectsConfiguration(DIRECTORY_SETTING)) {
++				this.refresh();
++			}
++		}));
++		// The recently-opened list is read each time the bar is opened, not followed: asking for
++		// it can itself be reported as a change of it.
++		this._register(this.layoutService.onDidLayoutMainContainer(() => this.place()));
++		this._register(this.storageService.onDidChangeValue(StorageScope.APPLICATION, META_STORAGE_KEY, this._store)(() => this.render()));
++
++		this._register({ dispose: () => clearTimeout(this.usageTimer) });
++		this.loadIconFont();
++		this.layoutService.whenRestored.then(() => {
++			this.mount();
++			this.sample();
++			return this.refresh();
++		}).then(undefined, onUnexpectedError);
++	}
++
++	toggle(open = !this.open): void {
++		this.open = open;
++		this.strip.classList.toggle('is-open', open);
++		this.drop.classList.toggle('is-open', open);
++		this.strip.setAttribute('aria-expanded', String(open));
++		if (open) {
++			this.place();
++			this.refresh().then(undefined, onUnexpectedError);
++			this.sample();
++		}
++	}
++
++	// --- where it sits ----------------------------------------------------------------------
++
++	/** The strip is the second row of the title bar part; the panel hangs under that part. */
++	private mount(): void {
++		const titleBar = this.layoutService.getContainer(mainWindow, Parts.TITLEBAR_PART);
++		if (titleBar && this.strip.parentElement !== titleBar) {
++			titleBar.appendChild(this.strip);
++		}
++		this.strip.style.height = `${EXDELIVER_PROJECTS_STRIP_HEIGHT}px`;
++		this.strip.setAttribute('role', 'button');
++		this.strip.setAttribute('aria-expanded', 'false');
++		this.strip.tabIndex = 0;
++		this._register(addDisposableListener(this.strip, EventType.KEY_DOWN, event => {
++			if (event.key === 'Enter' || event.key === ' ') {
++				event.preventDefault();
++				this.toggle();
++			}
++		}));
++		const container = this.layoutService.mainContainer;
++		if (this.drop.parentElement !== container) {
++			container.appendChild(this.drop);
++		}
++		this.place();
++	}
++
++	private place(): void {
++		const container = this.layoutService.mainContainer;
++		const titleBar = this.layoutService.getContainer(mainWindow, Parts.TITLEBAR_PART);
++		if (!titleBar || !this.drop.parentElement) {
++			return;
++		}
++		const frame = container.getBoundingClientRect();
++		this.drop.style.top = `${Math.round(titleBar.getBoundingClientRect().bottom - frame.top)}px`;
++	}
++
++	// --- what it knows ----------------------------------------------------------------------
++
++	/**
++	 * Read the list again. Several things ask for that at once (the window opening, a setting
++	 * changing, the bar being opened) and each reading takes a while, so they are not run side
++	 * by side: one reads at a time, and a request made meanwhile is one more reading after it.
++	 */
++	private refresh(): Promise<void> {
++		if (this.refreshing) {
++			this.refreshAgain = true;
++			return this.refreshing;
++		}
++		this.refreshing = this.readProjects().finally(() => {
++			this.refreshing = undefined;
++			if (this.refreshAgain) {
++				this.refreshAgain = false;
++				return this.refresh();
++			}
++			return undefined;
++		});
++		return this.refreshing;
++	}
++
++	private async readProjects(): Promise<void> {
++		const current = this.workspaceContextService.getWorkspace().folders.filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri);
++		const recent = await this.workspacesService.getRecentlyOpened().then(result => result.workspaces, () => []);
++		const seen = new Set<string>();
++		const projects: IProject[] = [];
++		const add = (uri: URI, isCurrent: boolean) => {
++			const path = uri.fsPath;
++			if (uri.scheme !== 'file' || seen.has(path) || projects.length >= CANDIDATE_LIMIT) {
++				return;
++			}
++			seen.add(path);
++			projects.push({ path, uri, name: basename(path) || path, current: isCurrent });
++		};
++		for (const uri of current) {
++			add(uri, true);
++		}
++		for (const entry of recent) {
++			if (isRecentFolder(entry)) {
++				add(entry.folderUri, false);
++			}
++		}
++		// The folders of the projects directory are projects whether or not they were opened here.
++		const directory = this.directory();
++		if (directory) {
++			const listing = await this.fileService.resolve(directory).then(undefined, () => undefined);
++			for (const child of (listing?.children ?? []).filter(entry => entry.isDirectory && !entry.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name))) {
++				add(child.resource, false);
++			}
++		}
++		// A folder that is gone is not a project any more. The list an operating system keeps
++		// of recent folders is not tidied when one is deleted, so each is looked for.
++		const there = await Promise.all(projects.map(project => project.current ? true : this.fileService.exists(project.uri).then(undefined, () => false)));
++		// The limit is on what is shown, so it is applied to what is still there: a long tail of
++		// deleted folders must not use it up before the folders that exist are reached.
++		const meta = this.allMeta();
++		this.projects = projects.filter((project, index) => there[index] && (project.current || !meta[project.path]?.hidden)).slice(0, PROJECT_LIMIT);
++		this.render();
++		if (this.open) {
++			for (const project of this.projects) {
++				this.inspect(project);
++			}
++		}
++	}
++
++	/** Read from a project's folder what the folder itself can say: its dates, and what it is written in. */
++	private inspect(project: IProject): void {
++		const known = this.info.get(project.path);
++		if (this.loading.has(project.path) || (known && Date.now() - known.at < INFO_TTL)) {
++			return;
++		}
++		this.loading.add(project.path);
++		this.read(project).then(info => {
++			this.info.set(project.path, info);
++		}, () => {
++			this.info.set(project.path, { at: Date.now(), stacks: [], missing: true });
++		}).finally(() => {
++			this.loading.delete(project.path);
++			this.render();
++		});
++	}
++
++	private async read(project: IProject): Promise<IProjectInfo> {
++		const stat = await this.fileService.resolve(project.uri, { resolveMetadata: true });
++		const children = stat.children ?? [];
++		const names = new Set(children.map(child => child.name.toLowerCase()));
++		let modified = 0;
++		for (const child of children) {
++			if (!NOT_WORK.has(child.name) && child.mtime > modified) {
++				modified = child.mtime;
++			}
++		}
++		const text = async (name: string): Promise<string> => {
++			const child = children.find(candidate => candidate.name.toLowerCase() === name);
++			if (!child || child.size > 512 * 1024) {
++				return '';
++			}
++			try {
++				return (await this.fileService.readFile(child.resource)).value.toString();
++			} catch {
++				return '';
++			}
++		};
++		const stacks: string[] = [];
++		const use = (...ids: string[]) => {
++			for (const id of ids) {
++				if (!stacks.includes(id)) {
++					stacks.push(id);
++				}
++			}
++		};
++		const has = (...candidates: string[]) => candidates.some(name => names.has(name));
++		const ends = (suffix: string) => children.some(child => child.name.toLowerCase().endsWith(suffix));
++
++		if (has('composer.json')) {
++			use('php');
++			const composer = await text('composer.json');
++			if (/"laravel\/framework"/.test(composer) || has('artisan')) { use('laravel'); }
++			if (/"symfony\/framework-bundle"/.test(composer)) { use('symfony'); }
++			if (/"inertiajs\/inertia-laravel"/.test(composer)) { use('inertia'); }
++		} else if (has('artisan')) {
++			use('php', 'laravel');
++		}
++		if (has('package.json')) {
++			const manifest = await text('package.json');
++			const depends = (name: string) => new RegExp(`"${name.replace(/[/.]/g, '\\$&')}"\\s*:`).test(manifest);
++			use(has('tsconfig.json') || depends('typescript') ? 'typescript' : 'javascript');
++			if (depends('nuxt')) { use('vue', 'nuxt'); } else if (depends('vue')) { use('vue'); }
++			if (depends('next')) { use('react', 'next'); } else if (depends('react')) { use('react'); }
++			if (depends('svelte')) { use('svelte'); }
++			if (depends('@angular/core')) { use('angular'); }
++			if (depends('vite')) { use('vite'); }
++			if (depends('tailwindcss')) { use('tailwind'); }
++			if (depends('electron')) { use('electron'); }
++			if (depends('fastify')) { use('fastify'); }
++			if (depends('express')) { use('express'); }
++		} else if (has('tsconfig.json')) {
++			use('typescript');
++		}
++		if (has('pyproject.toml', 'requirements.txt', 'setup.py', 'pipfile')) {
++			use('python');
++			const python = `${await text('pyproject.toml')}\n${await text('requirements.txt')}`.toLowerCase();
++			if (/\bdjango\b/.test(python) || has('manage.py')) { use('django'); }
++			if (/\bfastapi\b/.test(python)) { use('fastapi'); }
++			if (/\bflask\b/.test(python)) { use('flask'); }
++		}
++		if (has('go.mod')) { use('go'); }
++		if (has('cargo.toml')) { use('rust'); }
++		if (has('gemfile')) {
++			use('ruby');
++			if (/\brails\b/.test((await text('gemfile')).toLowerCase())) { use('rails'); }
++		}
++		if (has('pom.xml', 'build.gradle')) { use('java'); }
++		if (has('build.gradle.kts')) { use('kotlin'); }
++		if (ends('.csproj') || ends('.sln')) { use('csharp'); }
++		if (has('package.swift') || ends('.xcodeproj')) { use('swift'); }
++		if (has('pubspec.yaml')) { use('dart'); }
++		if (has('mix.exs')) { use('elixir'); }
++		if (has('dockerfile', 'docker-compose.yml', 'docker-compose.yaml', 'compose.yaml', 'compose.yml')) { use('docker'); }
++		if (ends('.tf')) { use('terraform'); }
++		if (has('k8s', 'kubernetes', 'helm', 'chart.yaml')) { use('kubernetes'); }
++
++		return { at: Date.now(), created: stat.ctime || undefined, modified: modified || stat.mtime || undefined, stacks };
++	}
++
++	// --- what the user said about a project ----------------------------------------------------
++
++	private allMeta(): Record<string, IProjectMeta> {
++		try {
++			return JSON.parse(this.storageService.get(META_STORAGE_KEY, StorageScope.APPLICATION, '{}')) ?? {};
++		} catch {
++			return {};
++		}
++	}
++
++	private meta(path: string): IProjectMeta {
++		return this.allMeta()[path] ?? {};
++	}
++
++	private setMeta(path: string, change: IProjectMeta): void {
++		const all = this.allMeta();
++		const next = { ...all[path], ...change };
++		if (!next.tags?.length) {
++			delete next.tags;
++		}
++		if (!next.group) {
++			delete next.group;
++		}
++		if (!next.hidden) {
++			delete next.hidden;
++		}
++		if (Object.keys(next).length) {
++			all[path] = next;
++		} else {
++			delete all[path];
++		}
++		this.storageService.store(META_STORAGE_KEY, JSON.stringify(all), StorageScope.APPLICATION, StorageTarget.USER);
++		this.render();
++	}
++
++	private async editTags(project: IProject): Promise<void> {
++		const mine = new Set(this.meta(project.path).tags ?? []);
++		const known = new Set<string>(PRESET_TAGS.map(tag => tag.name));
++		for (const meta of Object.values(this.allMeta())) {
++			for (const tag of meta.tags ?? []) {
++				known.add(tag);
++			}
++		}
++		const NEW = '\u0000new';
++		const items: QuickPickInput<IChoice>[] = [...known].map(tag => ({ value: tag, label: tag, picked: mine.has(tag) }));
++		items.push({ type: 'separator' }, { value: NEW, label: localize('exdeliver.projects.newTag', "New tag…") });
++		const picked = await this.quickInputService.pick(items, {
++			canPickMany: true,
++			title: localize('exdeliver.projects.tagsTitle', "Tags of {0}", project.name),
++			placeHolder: localize('exdeliver.projects.tagsPlaceholder', "What this project is: the app, the API, a frontend…"),
++		});
++		if (!picked) {
++			return;
++		}
++		const tags = picked.map(item => item.value).filter(value => value !== NEW);
++		if (picked.some(item => item.value === NEW)) {
++			const name = (await this.quickInputService.input({ prompt: localize('exdeliver.projects.newTagPrompt', "A tag for {0}", project.name) }))?.trim();
++			if (name) {
++				tags.push(name);
++			}
++		}
++		this.setMeta(project.path, { tags });
++	}
++
++	private async editGroup(project: IProject): Promise<void> {
++		const NEW = '\u0000new';
++		const NONE = '\u0000none';
++		const groups = new Set<string>();
++		for (const meta of Object.values(this.allMeta())) {
++			if (meta.group) {
++				groups.add(meta.group);
++			}
++		}
++		const current = this.meta(project.path).group;
++		const items: QuickPickInput<IChoice>[] = [...groups].sort().map(group => ({ value: group, label: group, description: group === current ? localize('exdeliver.projects.currentGroup', "current") : undefined }));
++		items.push({ type: 'separator' }, { value: NEW, label: localize('exdeliver.projects.newGroup', "New group…") });
++		if (current) {
++			items.push({ value: NONE, label: localize('exdeliver.projects.noGroup', "Take out of its group") });
++		}
++		const picked = await this.quickInputService.pick(items, {
++			canPickMany: false,
++			title: localize('exdeliver.projects.groupTitle', "Group of {0}", project.name),
++			placeHolder: localize('exdeliver.projects.groupPlaceholder', "Projects that belong together: one product, one client…"),
++		});
++		if (!picked) {
++			return;
++		}
++		if (picked.value === NONE) {
++			this.setMeta(project.path, { group: '' });
++		} else if (picked.value === NEW) {
++			const name = (await this.quickInputService.input({ prompt: localize('exdeliver.projects.newGroupPrompt', "A group for {0}", project.name) }))?.trim();
++			if (name) {
++				this.setMeta(project.path, { group: name });
++			}
++		} else {
++			this.setMeta(project.path, { group: picked.value });
++		}
++	}
++
++	private async openProject(project: IProject): Promise<void> {
++		if (project.current) {
++			this.toggle(false);
++			return;
++		}
++		const { result } = await this.dialogService.prompt<'new' | 'here'>({
++			message: localize('exdeliver.projects.openMessage', "Open {0}?", project.name),
++			detail: project.path,
++			buttons: [
++				{ label: localize('exdeliver.projects.openNew', "Open in New Window"), run: () => 'new' },
++				{ label: localize('exdeliver.projects.openHere', "Open in This Window"), run: () => 'here' },
++			],
++			cancelButton: true,
++		});
++		if (!result) {
++			return;
++		}
++		this.toggle(false);
++		await this.hostService.openWindow([{ folderUri: project.uri }], { forceNewWindow: result === 'new', forceReuseWindow: result === 'here' });
++	}
++
++	// --- hidden projects --------------------------------------------------------------------------
++
++	/** Take a project off the list. It is not touched on disk, and it can be put back. */
++	private hide(project: IProject): void {
++		this.setMeta(project.path, { hidden: true });
++		this.refresh().then(undefined, onUnexpectedError);
++	}
++
++	private hiddenPaths(): string[] {
++		return Object.entries(this.allMeta()).filter(([, meta]) => meta.hidden).map(([path]) => path);
++	}
++
++	private async restoreHidden(): Promise<void> {
++		const items: IChoice[] = this.hiddenPaths().map(path => ({ value: path, label: basename(path) || path, description: this.tilde(dirname(path)), picked: true }));
++		const picked = await this.quickInputService.pick(items, {
++			canPickMany: true,
++			title: localize('exdeliver.projects.hiddenTitle', "Hidden projects"),
++			placeHolder: localize('exdeliver.projects.hiddenPlaceholder', "The ticked projects go back on the list"),
++		});
++		if (!picked) {
++			return;
++		}
++		for (const item of picked) {
++			this.setMeta(item.value, { hidden: false });
++		}
++		await this.refresh();
++	}
++
++	// --- what the open projects' processes use ---------------------------------------------------
++
++	/**
++	 * Read which folders are open in a window, and what the processes working inside them use.
++	 * It is read again after a while for as long as there is somewhere to show it: often while
++	 * the bar is open, seldom while only its closed row shows this window's project.
++	 */
++	private sample(): void {
++		clearTimeout(this.usageTimer);
++		this.readUsage().then(undefined, () => undefined).finally(() => {
++			if (!this._store.isDisposed) {
++				this.usageTimer = setTimeout(() => this.sample(), this.open ? USAGE_INTERVAL_OPEN : USAGE_INTERVAL_CLOSED);
++			}
++		});
++	}
++
++	private async readUsage(): Promise<void> {
++		const windows = await this.nativeHostService.getWindows({ includeAuxiliaryWindows: false });
++		const open = new Set<string>();
++		for (const window of windows) {
++			if (window.workspace && isSingleFolderWorkspaceIdentifier(window.workspace) && window.workspace.uri.scheme === 'file') {
++				open.add(window.workspace.uri.fsPath);
++			}
++		}
++		for (const project of this.projects) {
++			if (project.current) {
++				open.add(project.path);
++			}
++		}
++		this.openPaths = open;
++		this.usage = open.size ? await (ExdeliverCoreHostContribution.instance?.projectUsage([...open]) ?? Promise.resolve({})) : {};
++		this.paintUsage();
++	}
++
++	private usageText(path: string): { text: string; title: string } | undefined {
++		const used = this.usage[path];
++		if (!used || !this.openPaths.has(path)) {
++			return undefined;
++		}
++		const megabytes = used.memory / (1024 * 1024);
++		const memory = megabytes >= 1024 ? localize('exdeliver.projects.gigabytes', "{0} GB", (megabytes / 1024).toFixed(1)) : localize('exdeliver.projects.megabytes', "{0} MB", Math.round(megabytes));
++		const cpu = localize('exdeliver.projects.cpu', "{0}% CPU", used.cpu >= 10 ? Math.round(used.cpu) : used.cpu.toFixed(1));
++		return {
++			text: `${cpu} · ${memory}`,
++			title: used.processes === 1
++				? localize('exdeliver.projects.usageOne', "1 process is working inside this project. CPU is a share of one core.")
++				: localize('exdeliver.projects.usageMany', "{0} processes are working inside this project. CPU is a share of one core, added up.", used.processes),
++		};
++	}
++
++	/** Usage changes every few seconds; it is written into the places that show it, and nothing else is redrawn. */
++	private paintUsage(): void {
++		// eslint-disable-next-line no-restricted-syntax
++		const places = [...this.strip.querySelectorAll<HTMLElement>('[data-usage]'), ...this.list.querySelectorAll<HTMLElement>('[data-usage]')];
++		for (const place of places) {
++			const usage = this.usageText(place.dataset.usage ?? '');
++			place.textContent = usage?.text ?? '';
++			place.title = usage?.title ?? '';
++			place.classList.toggle('is-shown', !!usage);
++			const card = place.closest('.exdeliver-project');
++			card?.classList.toggle('is-open', this.openPaths.has(place.dataset.usage ?? ''));
++		}
++	}
++
++	private usagePlace(path: string): HTMLElement {
++		const place = $('span.exdeliver-usage');
++		place.dataset.usage = path;
++		return place;
++	}
++
++	// --- what it shows ----------------------------------------------------------------------
++
++	private render(): void {
++		this.renderStrip();
++		if (this.open) {
++			this.renderList();
++		}
++	}
++
++	private tagChip(tag: string): HTMLElement {
++		const chip = $('span.exdeliver-tag');
++		chip.textContent = tag;
++		chip.style.setProperty('--exd-tag', tagColor(tag));
++		return chip;
++	}
++
++	/** Closed, the bar says which project this window has, and what that project is. */
++	private renderStrip(): void {
++		clearNode(this.strip);
++		append(this.strip, $(`span.exdeliver-projects-chevron${ThemeIcon.asCSSSelector(Codicon.chevronDown)}`));
++		const current = this.projects.filter(project => project.current);
++		if (!current.length) {
++			append(this.strip, $('span.exdeliver-projects-name.is-empty')).textContent = localize('exdeliver.projects.none', "No project open");
++		}
++		for (const project of current) {
++			const meta = this.meta(project.path);
++			append(this.strip, $('span.exdeliver-projects-name')).textContent = project.name;
++			if (meta.group) {
++				append(this.strip, $('span.exdeliver-projects-group')).textContent = meta.group;
++			}
++			for (const tag of meta.tags ?? []) {
++				this.strip.appendChild(this.tagChip(tag));
++			}
++			this.strip.appendChild(this.usagePlace(project.path));
++		}
++		const others = this.projects.length - current.length;
++		const quick = append(this.strip, $('span.exdeliver-projects-quick'));
++		this.stripButton(quick, Codicon.folderOpened, localize('exdeliver.projects.open', "Open Project…"), () => this.openOther());
++		this.stripButton(quick, Codicon.newFolder, localize('exdeliver.projects.new', "New Project…"), () => this.createProject());
++		const count = append(this.strip, $('span.exdeliver-projects-count'));
++		count.textContent = others === 1
++			? localize('exdeliver.projects.countOne', "1 other project")
++			: localize('exdeliver.projects.count', "{0} other projects", others);
++		this.strip.title = localize('exdeliver.projects.toggle', "Show or hide the projects");
++		this.paintUsage();
++	}
++
++	/** Opened, every project is a card, side by side, the grouped ones together. */
++	private renderList(): void {
++		const scroll = this.list.scrollLeft;
++		clearNode(this.list);
++		const all = this.allMeta();
++		// The project changed last stands first. One that has not been read yet has no date to
++		// go by and waits at the end.
++		const when = (project: IProject) => this.info.get(project.path)?.modified ?? 0;
++		const byModified = [...this.projects].sort((a, b) => when(b) - when(a));
++		const groups = new Map<string, IProject[]>();
++		for (const project of byModified) {
++			const group = all[project.path]?.group ?? '';
++			if (!groups.has(group)) {
++				groups.set(group, []);
++			}
++			groups.get(group)!.push(project);
++		}
++		// Named groups first, in the order of their newest project; then the ones in no group.
++		const names = [...groups.keys()].filter(name => name);
++		const ordered = [...names, ...(groups.has('') ? [''] : [])];
++		this.list.appendChild(this.actions());
++		for (const name of ordered) {
++			const column = append(this.list, $('.exdeliver-projects-cluster'));
++			const title = append(column, $('.exdeliver-projects-cluster-title'));
++			title.textContent = name || (names.length ? localize('exdeliver.projects.ungrouped', "Other projects") : localize('exdeliver.projects.all', "Projects"));
++			const row = append(column, $('.exdeliver-projects-row'));
++			for (const project of groups.get(name)!) {
++				row.appendChild(this.card(project, all[project.path] ?? {}));
++			}
++		}
++		this.paintUsage();
++		this.list.scrollLeft = scroll;
++	}
++
++	private card(project: IProject, meta: IProjectMeta): HTMLElement {
++		const info = this.info.get(project.path);
++		const card = $('.exdeliver-project');
++		card.classList.toggle('is-current', project.current);
++		card.classList.toggle('is-missing', info?.missing === true);
++		card.tabIndex = 0;
++		card.setAttribute('role', 'button');
++		card.title = project.path;
++
++		const head = append(card, $('.exdeliver-project-head'));
++		const name = append(head, $('.exdeliver-project-name'));
++		name.textContent = project.name;
++		append(head, $('span.exdeliver-project-here')).textContent = localize('exdeliver.projects.here', "open");
++		const tagButton = append(head, $<HTMLButtonElement>(`button.exdeliver-project-action${ThemeIcon.asCSSSelector(Codicon.tag)}`));
++		tagButton.title = localize('exdeliver.projects.editTags', "Tags…");
++		tagButton.setAttribute('aria-label', localize('exdeliver.projects.editTagsOf', "Tags of {0}", project.name));
++		const groupButton = append(head, $<HTMLButtonElement>(`button.exdeliver-project-action${ThemeIcon.asCSSSelector(Codicon.folderLibrary)}`));
++		groupButton.title = localize('exdeliver.projects.editGroup', "Group…");
++		groupButton.setAttribute('aria-label', localize('exdeliver.projects.editGroupOf', "Group of {0}", project.name));
++		const hideButton = project.current ? undefined : append(head, $<HTMLButtonElement>(`button.exdeliver-project-action${ThemeIcon.asCSSSelector(Codicon.eyeClosed)}`));
++		if (hideButton) {
++			hideButton.title = localize('exdeliver.projects.hide', "Hide from the list");
++			hideButton.setAttribute('aria-label', localize('exdeliver.projects.hideOf', "Hide {0} from the list", project.name));
++			hideButton.addEventListener('click', event => {
++				event.stopPropagation();
++				this.hide(project);
++			});
++		}
++
++		append(card, $('.exdeliver-project-path')).textContent = dirname(project.path).replace(this.environmentService.userHome.fsPath, '~');
++
++		const tags = append(card, $('.exdeliver-project-tags'));
++		for (const tag of meta.tags ?? []) {
++			tags.appendChild(this.tagChip(tag));
++		}
++		const stacks = append(card, $('.exdeliver-project-stacks'));
++		for (const id of (info?.stacks ?? []).slice(0, STACK_LIMIT)) {
++			const mark = this.stackMark(id);
++			if (mark) {
++				stacks.appendChild(mark);
++			}
++		}
++		stacks.appendChild(this.usagePlace(project.path));
++
++		const dates = append(card, $('.exdeliver-project-dates'));
++		if (info?.missing) {
++			dates.textContent = localize('exdeliver.projects.missing', "This folder is no longer there");
++		} else if (info) {
++			const created = info.created ? localize('exdeliver.projects.created', "Created {0}", fromNow(info.created, true, true)) : '';
++			const modified = info.modified ? localize('exdeliver.projects.modified', "Modified {0}", fromNow(info.modified, true, true)) : '';
++			append(dates, $('span')).textContent = created;
++			append(dates, $('span')).textContent = modified;
++		} else {
++			dates.textContent = localize('exdeliver.projects.reading', "Reading…");
++		}
++
++		const open = () => this.openProject(project).then(undefined, onUnexpectedError);
++		card.addEventListener('click', open);
++		card.addEventListener('keydown', event => {
++			if (event.target === card && (event.key === 'Enter' || event.key === ' ')) {
++				event.preventDefault();
++				open();
++			}
++		});
++		tagButton.addEventListener('click', event => {
++			event.stopPropagation();
++			this.editTags(project).then(undefined, onUnexpectedError);
++		});
++		groupButton.addEventListener('click', event => {
++			event.stopPropagation();
++			this.editGroup(project).then(undefined, onUnexpectedError);
++		});
++		return card;
++	}
++
++	// --- opening, making, and where projects are kept ---------------------------------------------
++
++	/** The folder this machine keeps its projects in, when one has been chosen. */
++	private directory(): URI | undefined {
++		const value = String(this.configurationService.getValue<string>(DIRECTORY_SETTING) ?? '').trim();
++		if (!value) {
++			return undefined;
++		}
++		const home = this.environmentService.userHome;
++		return value === '~' ? home : value.startsWith('~/') ? URI.joinPath(home, value.slice(2)) : URI.file(value);
++	}
++
++	private tilde(path: string): string {
++		const home = this.environmentService.userHome.fsPath;
++		return path === home ? '~' : path.startsWith(`${home}/`) ? `~${path.slice(home.length)}` : path;
++	}
++
++	/** Choose the projects directory. It is a setting of this machine, written to the user's settings. */
++	async chooseDirectory(): Promise<URI | undefined> {
++		const picked = await this.fileDialogService.showOpenDialog({
++			title: localize('exdeliver.projects.directoryTitle', "Where this machine keeps its projects"),
++			openLabel: localize('exdeliver.projects.directoryUse', "Use This Folder"),
++			canSelectFiles: false,
++			canSelectFolders: true,
++			canSelectMany: false,
++			defaultUri: this.directory() ?? this.environmentService.userHome,
++		});
++		const folder = picked?.[0];
++		if (!folder) {
++			return undefined;
++		}
++		await this.configurationService.updateValue(DIRECTORY_SETTING, this.tilde(folder.fsPath), ConfigurationTarget.USER);
++		return folder;
++	}
++
++	/** Open a folder that is not on the list. */
++	async openOther(): Promise<void> {
++		const picked = await this.fileDialogService.showOpenDialog({
++			title: localize('exdeliver.projects.openTitle', "Open Project"),
++			openLabel: localize('exdeliver.projects.openLabel', "Open"),
++			canSelectFiles: false,
++			canSelectFolders: true,
++			canSelectMany: false,
++			defaultUri: this.directory() ?? this.environmentService.userHome,
++		});
++		const folder = picked?.[0];
++		if (folder) {
++			await this.openProject({ path: folder.fsPath, uri: folder, name: basename(folder.fsPath) || folder.fsPath, current: false });
++		}
++	}
++
++	/** Make a new, empty project in the projects directory, and open it. */
++	async createProject(): Promise<void> {
++		const directory = this.directory() ?? await this.chooseDirectory();
++		if (!directory) {
++			return;
++		}
++		const name = (await this.quickInputService.input({
++			title: localize('exdeliver.projects.newTitle', "New Project"),
++			prompt: localize('exdeliver.projects.newPrompt', "It is made as a folder in {0}", this.tilde(directory.fsPath)),
++			placeHolder: localize('exdeliver.projects.newPlaceholder', "my-project"),
++			validateInput: async value => {
++				const wanted = value.trim();
++				if (!wanted) {
++					return localize('exdeliver.projects.newEmpty', "A project needs a name.");
++				}
++				if (/[\\/:]/.test(wanted) || wanted.startsWith('.')) {
++					return localize('exdeliver.projects.newInvalid', "The name becomes a folder name: no slashes or colons, and no leading dot.");
++				}
++				if (await this.fileService.exists(URI.joinPath(directory, wanted))) {
++					return localize('exdeliver.projects.newExists', "{0} already has a folder with that name.", this.tilde(directory.fsPath));
++				}
++				return undefined;
++			},
++		}))?.trim();
++		if (!name) {
++			return;
++		}
++		const folder = URI.joinPath(directory, name);
++		try {
++			await this.fileService.createFolder(folder);
++		} catch (error) {
++			this.notificationService.error(localize('exdeliver.projects.newFailed', "The project could not be made: {0}", String((error as Error)?.message ?? error)));
++			return;
++		}
++		await this.refresh();
++		await this.openProject({ path: folder.fsPath, uri: folder, name, current: false });
++	}
++
++	private stripButton(parent: HTMLElement, glyph: ThemeIcon, label: string, run: () => Promise<unknown>): void {
++		const button = append(parent, $<HTMLButtonElement>(`button.exdeliver-projects-quick-button${ThemeIcon.asCSSSelector(glyph)}`));
++		button.title = label;
++		button.setAttribute('aria-label', label);
++		button.addEventListener('click', event => {
++			event.stopPropagation();
++			run().then(undefined, onUnexpectedError);
++		});
++		button.addEventListener('keydown', event => event.stopPropagation());
++	}
++
++	/** What stands before the projects: open another, make a new one, and where they are kept. */
++	private actions(): HTMLElement {
++		const column = $('.exdeliver-projects-actions');
++		const button = (glyph: ThemeIcon, label: string, run: () => Promise<unknown>, primary = false) => {
++			const node = append(column, $<HTMLButtonElement>(`button.exdeliver-projects-button${primary ? '.is-primary' : ''}`));
++			append(node, $(`span${ThemeIcon.asCSSSelector(glyph)}`));
++			append(node, $('span')).textContent = label;
++			node.addEventListener('click', () => run().then(undefined, onUnexpectedError));
++			return node;
++		};
++		button(Codicon.folderOpened, localize('exdeliver.projects.open', "Open Project…"), () => this.openOther(), true);
++		button(Codicon.newFolder, localize('exdeliver.projects.new', "New Project…"), () => this.createProject());
++		const directory = this.directory();
++		const where = button(Codicon.gear, directory ? this.tilde(directory.fsPath) : localize('exdeliver.projects.directoryUnset', "Set projects folder…"), () => this.chooseDirectory());
++		where.classList.add('is-directory');
++		const hidden = this.hiddenPaths().length;
++		if (hidden) {
++			const restore = button(Codicon.eye, hidden === 1 ? localize('exdeliver.projects.hiddenOne', "1 hidden project…") : localize('exdeliver.projects.hiddenMany', "{0} hidden projects…", hidden), () => this.restoreHidden());
++			restore.classList.add('is-directory');
++		}
++		where.title = directory
++			? localize('exdeliver.projects.directoryHint', "New projects are made in {0}, and its folders are listed. Click to change it.", directory.fsPath)
++			: localize('exdeliver.projects.directoryUnsetHint', "Choose where this machine keeps its projects: new ones are made there, and its folders are listed.");
++		return column;
++	}
++
++	// --- languages and frameworks --------------------------------------------------------------
++
++	/**
++	 * The language marks are glyphs of the Seti icon font, which the IDE ships for its file
++	 * icons. The font and the table that names its glyphs are read from that bundle, so they
++	 * stay right when the bundle is updated.
++	 */
++	private loadIconFont(): void {
++		const icons = URI.joinPath(URI.file(this.environmentService.appRoot), 'extensions', 'theme-seti', 'icons');
++		const font = FileAccess.uriToBrowserUri(URI.joinPath(icons, 'seti.woff')).toString(true);
++		createStyleSheet(undefined, style => {
++			style.textContent = `@font-face { font-family: 'exdeliver-seti'; src: url('${font}') format('woff'); font-weight: normal; font-style: normal; }`;
++		}, this._store);
++		this.fileService.readFile(URI.joinPath(icons, 'vs-seti-icon-theme.json')).then(content => {
++			this.seti = JSON.parse(content.value.toString()).iconDefinitions ?? {};
++			this.render();
++		}, () => {
++			this.seti = {};
++		});
++	}
++
++	private stackMark(id: string): HTMLElement | undefined {
++		const stack = STACKS[id];
++		if (!stack) {
++			return undefined;
++		}
++		const glyph = stack.seti ? this.seti?.[stack.seti] : undefined;
++		const code = glyph?.fontCharacter ? parseInt(glyph.fontCharacter.replace(/\\/g, ''), 16) : NaN;
++		let mark: HTMLElement;
++		if (Number.isFinite(code)) {
++			mark = $('span.exdeliver-stack.is-glyph');
++			mark.textContent = String.fromCodePoint(code);
++			if (glyph?.fontColor) {
++				mark.style.color = glyph.fontColor;
++			}
++		} else {
++			mark = $('span.exdeliver-stack.is-name');
++			mark.textContent = stack.short ?? stack.label.slice(0, 2);
++			mark.style.setProperty('--exd-stack', stack.color ?? '#475569');
++		}
++		mark.title = stack.label;
++		mark.setAttribute('aria-label', stack.label);
++		return mark;
++	}
++}
++
++CommandsRegistry.registerCommand(EXDELIVER_TOGGLE_PROJECTS_COMMAND, () => ExdeliverProjectsBar.instance?.toggle());
++CommandsRegistry.registerCommand(EXDELIVER_OPEN_PROJECT_COMMAND, () => ExdeliverProjectsBar.instance?.openOther());
++CommandsRegistry.registerCommand(EXDELIVER_NEW_PROJECT_COMMAND, () => ExdeliverProjectsBar.instance?.createProject());
++CommandsRegistry.registerCommand(EXDELIVER_PROJECTS_DIRECTORY_COMMAND, () => ExdeliverProjectsBar.instance?.chooseDirectory());
++MenuRegistry.addCommand({ id: EXDELIVER_OPEN_PROJECT_COMMAND, title: localize2('exdeliver.projects.openCommand', "Open Project…"), category: localize2('exdeliver.category', "EXdeliver") });
++MenuRegistry.addCommand({ id: EXDELIVER_NEW_PROJECT_COMMAND, title: localize2('exdeliver.projects.newCommand', "New Project…"), category: localize2('exdeliver.category', "EXdeliver") });
++MenuRegistry.addCommand({ id: EXDELIVER_PROJECTS_DIRECTORY_COMMAND, title: localize2('exdeliver.projects.directoryCommand', "Set Projects Folder…"), category: localize2('exdeliver.category', "EXdeliver") });
++
++Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
++	id: 'exdeliverProjects',
++	title: localize('exdeliver.projects.configuration', "EXdeliver Projects"),
++	type: 'object',
++	properties: {
++		[DIRECTORY_SETTING]: {
++			type: 'string',
++			default: '',
++			scope: ConfigurationScope.MACHINE,
++			description: localize('exdeliver.projects.directorySetting', "The folder this machine keeps its projects in. New projects are made there and its folders are listed in the projects bar. A leading ~ is the home folder."),
++		},
++	},
++});
++MenuRegistry.addCommand({ id: EXDELIVER_TOGGLE_PROJECTS_COMMAND, title: localize2('exdeliver.projects.command', "Show or Hide Projects"), category: localize2('exdeliver.category', "EXdeliver") });
++
++registerWorkbenchContribution2(ExdeliverProjectsBar.ID, ExdeliverProjectsBar, WorkbenchPhase.BlockRestore);

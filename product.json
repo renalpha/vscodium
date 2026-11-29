@@ -664,5 +664,39 @@
     "gruntfuggly.todo-tree": {
       "default": false
     }
+  },
+  "nameShort": "EXdeliver Core IDE",
+  "nameLong": "EXdeliver Core IDE",
+  "applicationName": "exdeliver-core-ide",
+  "dataFolderName": ".exdeliver-core-ide",
+  "darwinBundleIdentifier": "nl.exdeliver.core-ide",
+  "urlProtocol": "exdeliver-core-ide",
+  "serverApplicationName": "exdeliver-core-ide-server",
+  "serverDataFolderName": ".exdeliver-core-ide-server",
+  "tunnelApplicationName": "exdeliver-core-ide-tunnel",
+  "linuxIconName": "exdeliver-core-ide",
+  "licenseUrl": "https://github.com/microsoft/vscode/blob/main/LICENSE.txt",
+  "reportIssueUrl": "https://exdeliver.nl",
+  "win32AppUserModelId": "EXdeliver.CoreIDE",
+  "win32DirName": "EXdeliver Core IDE",
+  "win32MutexName": "exdelivercoreide",
+  "win32NameVersion": "EXdeliver Core IDE",
+  "win32RegValueName": "EXdeliverCoreIDE",
+  "win32ShellNameShort": "EXdeliver Core IDE",
+  "win32AppId": "{{C9FEA087-D732-4DD8-AD9C-12F98ACDFB36}",
+  "win32x64AppId": "{{60400057-C58B-4063-8492-F5A081501353}",
+  "win32arm64AppId": "{{6A03271B-6448-4B09-8162-F3060E3F416E}",
+  "win32UserAppId": "{{4068E13B-4589-42E9-921F-9274442D58E1}",
+  "win32x64UserAppId": "{{5F38B87F-4217-4FF5-9674-B6594D04722C}",
+  "win32arm64UserAppId": "{{A5601C87-C9E3-4556-A400-E64970F64E3E}",
+  "win32TunnelServiceMutex": "exdelivercoreide-tunnelservice",
+  "win32TunnelMutex": "exdelivercoreide-tunnel",
+  "win32ContextMenu": {
+    "x64": {
+      "clsid": "CFBCCE11-0567-4CED-B0DD-495DCE4162C4"
+    },
+    "arm64": {
+      "clsid": "B2B4E826-8C78-40B4-970A-49BCE4B0A288"
+    }
   }
 }

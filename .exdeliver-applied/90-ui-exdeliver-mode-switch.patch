@@ -1,0 +1,319 @@
+diff --git a/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts b/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts
+new file mode 100644
+index 00000000..2c78ce16
+--- /dev/null
++++ b/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts
+@@ -0,0 +1,79 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the "CORE | IDE | WORLD" switch at the left of the custom title bar.
++ *
++ *  It shows the mode of the window (context key `exdeliver.mode`) and asks for another
++ *  (command `exdeliver.setMode`). What a mode does is not decided here.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import './media/exdeliver.css';
++import { $, addDisposableListener, append, EventType } from '../../../../base/browser/dom.js';
++import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
++import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { isMacintosh } from '../../../../base/common/platform.js';
++import { localize } from '../../../../nls.js';
++import { ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
++import { IHoverService } from '../../../../platform/hover/browser/hover.js';
++import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
++
++/** The height of the projects strip, the second row of the main window's title bar. */
++export const EXDELIVER_PROJECTS_STRIP_HEIGHT = 28;
++
++const SET_MODE_COMMAND = 'exdeliver.setMode';
++const MODE_CONTEXT_KEY = 'exdeliver.mode';
++const MODE_CONTEXT_KEYS = new Set([MODE_CONTEXT_KEY]);
++const WORLD_MODE_COMMAND = 'exdeliverCore.worldMode';
++
++const MODES: readonly { readonly id: string; readonly label: string }[] = [
++	{ id: 'core', label: 'CORE' },
++	{ id: 'ide', label: 'IDE' },
++	{ id: 'world', label: 'WORLD' },
++];
++
++export class ExdeliverModeSwitch extends Disposable {
++
++	private readonly buttons = new Map<string, HTMLButtonElement>();
++
++	constructor(
++		container: HTMLElement,
++		@ICommandService private readonly commandService: ICommandService,
++		@IContextKeyService private readonly contextKeyService: IContextKeyService,
++		@IHoverService hoverService: IHoverService,
++		@IKeybindingService keybindingService: IKeybindingService,
++	) {
++		super();
++
++		const element = append(container, $('.exdeliver-mode-switch'));
++		element.setAttribute('role', 'group');
++		element.setAttribute('aria-label', localize('exdeliver.modeSwitch', "Mode"));
++
++		for (const mode of MODES) {
++			const button = append(element, $<HTMLButtonElement>(`button.exdeliver-mode-${mode.id}`));
++			button.textContent = mode.label;
++			this.buttons.set(mode.id, button);
++			this._register(addDisposableListener(button, EventType.CLICK, () => {
++				this.commandService.executeCommand(SET_MODE_COMMAND, mode.id).then(undefined, onUnexpectedError);
++			}));
++		}
++
++		const shortcut = keybindingService.lookupKeybinding(WORLD_MODE_COMMAND)?.getLabel() ?? (isMacintosh ? '⌥⌘W' : 'Ctrl+Alt+W');
++		const tooltip = localize('exdeliver.modeSwitch.tooltip', "CORE is the start screen, IDE the editor, WORLD the agent beside the editor (World: {0})", shortcut);
++		this._register(hoverService.setupManagedHover(getDefaultHoverDelegate('mouse'), element, tooltip));
++
++		this._register(this.contextKeyService.onDidChangeContext(e => {
++			if (e.affectsSome(MODE_CONTEXT_KEYS)) {
++				this.update();
++			}
++		}));
++		this.update();
++	}
++
++	private update(): void {
++		const current = this.contextKeyService.getContextKeyValue<string>(MODE_CONTEXT_KEY) ?? 'ide';
++		for (const [id, button] of this.buttons) {
++			button.setAttribute('aria-pressed', String(id === current));
++		}
++	}
++}
+diff --git a/src/vs/workbench/browser/parts/titlebar/media/exdeliver.css b/src/vs/workbench/browser/parts/titlebar/media/exdeliver.css
+new file mode 100644
+index 00000000..9efd7d90
+--- /dev/null
++++ b/src/vs/workbench/browser/parts/titlebar/media/exdeliver.css
+@@ -0,0 +1,164 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: flat surfaces over an ambient backdrop, glass on what floats,
++ *  and the agent-first layout of World mode.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++/* The backdrop the translucent surfaces of the EXdeliver theme sit on. A theme with
++ * opaque surfaces simply covers it. */
++.monaco-workbench.vs-dark {
++	background:
++		radial-gradient(900px 520px at 0% 0%, rgba(47, 181, 168, 0.16), transparent 62%),
++		radial-gradient(1000px 600px at 100% 100%, rgba(59, 130, 246, 0.13), transparent 60%),
++		#090e17;
++}
++
++/* Glass: only on surfaces that float above content, where there is something to blur. */
++.monaco-workbench .quick-input-widget,
++.monaco-workbench .monaco-hover,
++.monaco-workbench .suggest-widget,
++.monaco-workbench .notifications-toasts .notification-toast,
++.monaco-workbench .notifications-center,
++.monaco-workbench .context-view .monaco-menu-container,
++.monaco-workbench .monaco-menu-container,
++.monaco-workbench .editor-widget.find-widget {
++	-webkit-backdrop-filter: blur(22px) saturate(150%);
++	backdrop-filter: blur(22px) saturate(150%);
++}
++
++.monaco-workbench .quick-input-widget {
++	border-radius: 12px;
++	border: 1px solid rgba(255, 255, 255, 0.1);
++	box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
++	overflow: hidden;
++}
++
++.monaco-workbench .monaco-menu-container,
++.monaco-workbench .monaco-hover,
++.monaco-workbench .suggest-widget,
++.monaco-workbench .notifications-toasts .notification-toast {
++	border-radius: 10px;
++	overflow: hidden;
++}
++
++/* World mode: the agent takes the left half, the editor and the panel become one
++ * inset card on the right. */
++.monaco-workbench.exdeliver-world .part.editor > .content,
++.monaco-workbench.exdeliver-world .part.panel > .content,
++.monaco-workbench.exdeliver-world .part.panel > .composite.title {
++	border-left: 1px solid rgba(255, 255, 255, 0.07);
++}
++
++.monaco-workbench.exdeliver-world .part.editor > .content {
++	border-top: 1px solid rgba(255, 255, 255, 0.07);
++	border-top-left-radius: 12px;
++	overflow: hidden;
++}
++
++.monaco-workbench.exdeliver-world .part.sidebar {
++	border-right-color: transparent !important;
++}
++
++@media (prefers-reduced-transparency: reduce) {
++	.monaco-workbench .quick-input-widget,
++	.monaco-workbench .monaco-hover,
++	.monaco-workbench .suggest-widget,
++	.monaco-workbench .notifications-toasts .notification-toast,
++	.monaco-workbench .notifications-center,
++	.monaco-workbench .monaco-menu-container,
++	.monaco-workbench .editor-widget.find-widget {
++		-webkit-backdrop-filter: none;
++		backdrop-filter: none;
++	}
++}
++
++/* The IDE | WORLD switch at the left of the title bar. */
++.exdeliver-mode-switch {
++	position: relative;
++	z-index: 2500;
++	display: flex;
++	flex-shrink: 0;
++	align-items: center;
++	gap: 2px;
++	height: 22px;
++	margin-left: 8px;
++	padding: 2px;
++	box-sizing: border-box;
++	border-radius: 7px;
++	border: 1px solid rgba(255, 255, 255, 0.08);
++	background-color: rgba(255, 255, 255, 0.05);
++	-webkit-backdrop-filter: blur(12px);
++	backdrop-filter: blur(12px);
++	-webkit-app-region: no-drag;
++}
++
++.monaco-workbench.vs .exdeliver-mode-switch,
++.monaco-workbench.hc-light .exdeliver-mode-switch {
++	border-color: rgba(0, 0, 0, 0.1);
++	background-color: rgba(0, 0, 0, 0.05);
++}
++
++.monaco-workbench.mac:not(.web):not(.fullscreen) .part.titlebar .exdeliver-mode-switch {
++	margin-left: 80px;
++}
++
++.exdeliver-mode-switch > button {
++	height: 16px;
++	padding: 0 9px;
++	border: 0;
++	border-radius: 5px;
++	background: transparent;
++	color: inherit;
++	font-family: inherit;
++	font-size: 10px;
++	font-weight: 600;
++	line-height: 16px;
++	letter-spacing: 0.06em;
++	opacity: 0.65;
++	cursor: pointer;
++	transition: background-color 120ms ease, opacity 120ms ease;
++}
++
++.exdeliver-mode-switch > button:hover {
++	opacity: 1;
++}
++
++.exdeliver-mode-switch > button:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++
++.exdeliver-mode-switch > button[aria-pressed="true"] {
++	background-color: var(--vscode-button-background);
++	color: var(--vscode-button-foreground);
++	opacity: 1;
++	cursor: default;
++}
++
++.monaco-workbench.monaco-reduce-motion .exdeliver-mode-switch > button {
++	transition: none;
++}
++
++/* CORE mode: the start screen covers the workbench between the title bar and the status
++ * bar (its top and bottom are set from those parts), on the same backdrop. */
++.monaco-workbench > .exdeliver-start {
++	position: absolute;
++	left: 0;
++	right: 0;
++	top: 0;
++	bottom: 0;
++	z-index: 20;
++	overflow: hidden;
++	background:
++		radial-gradient(1100px 620px at 8% -8%, rgba(47, 181, 168, 0.2), transparent 62%),
++		radial-gradient(1000px 640px at 100% 100%, rgba(59, 130, 246, 0.16), transparent 60%),
++		#090e17;
++}
++
++.monaco-workbench.vs > .exdeliver-start,
++.monaco-workbench.hc-light > .exdeliver-start {
++	background:
++		radial-gradient(1100px 620px at 8% -8%, rgba(47, 181, 168, 0.18), transparent 62%),
++		radial-gradient(1000px 640px at 100% 100%, rgba(59, 130, 246, 0.14), transparent 60%),
++		#f3f6fb;
++}
+diff --git a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+index bfc8839c..9cb5c1e4 100644
+--- a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+@@ -30,6 +30,7 @@ import { IContextKey, IContextKeyService } from '../../../../platform/contextkey
+ import { IHostService } from '../../../services/host/browser/host.js';
+ import { WindowTitle } from './windowTitle.js';
+ import { CommandCenterControl } from './commandCenterControl.js';
++import { EXDELIVER_PROJECTS_STRIP_HEIGHT, ExdeliverModeSwitch } from './exdeliverModeSwitch.js';
+ import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
+ import { HiddenItemStrategy, MenuWorkbenchToolBar, WorkbenchToolBar } from '../../../../platform/actions/browser/toolbar.js';
+ import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
+@@ -238,7 +239,12 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 			value = Math.max(value, getWCOTitlebarAreaRect(getWindow(this.element))?.height ?? 0);
+ 		}
+ 
+-		return value / (this.preventZoom ? getZoomFactor(getWindow(this.element)) : 1);
++		return value / (this.preventZoom ? getZoomFactor(getWindow(this.element)) : 1) + this.exdeliverStripHeight;
++	}
++
++	/** EXdeliver: the main window's title bar carries the projects strip as a second row. */
++	protected get exdeliverStripHeight(): number {
++		return this.isAuxiliary ? 0 : EXDELIVER_PROJECTS_STRIP_HEIGHT;
+ 	}
+ 
+ 	get maximumHeight(): number { return this.minimumHeight; }
+@@ -492,6 +498,14 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 			this.installMenubar();
+ 		}
+ 
++		// EXdeliver: the projects strip is a second row of this part (see exdeliverProjectsBar)
++		parent.classList.toggle('exdeliver-has-strip', !this.isAuxiliary);
++
++		// EXdeliver: IDE | WORLD mode switch
++		if (!this.isAuxiliary && hasCustomTitlebar(this.configurationService, this.titleBarStyle)) {
++			this._register(this.instantiationService.createInstance(ExdeliverModeSwitch, this.leftContent));
++		}
++
+ 		// Title
+ 		this.title = append(this.centerContent, $('div.window-title'));
+ 		this.createTitle();
+diff --git a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
+index 9fd23700..7333e53f 100644
+--- a/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/electron-browser/parts/titlebar/titlebarPart.ts
+@@ -39,7 +39,7 @@ export class NativeTitlebarPart extends BrowserTitlebarPart {
+ 			return super.minimumHeight;
+ 		}
+ 
+-		return (this.isCommandCenterVisible ? DEFAULT_CUSTOM_TITLEBAR_HEIGHT : this.macTitlebarSize) / (this.preventZoom ? getZoomFactor(getWindow(this.element)) : 1);
++		return (this.isCommandCenterVisible ? DEFAULT_CUSTOM_TITLEBAR_HEIGHT : this.macTitlebarSize) / (this.preventZoom ? getZoomFactor(getWindow(this.element)) : 1) + this.exdeliverStripHeight;
+ 	}
+ 	override get maximumHeight(): number { return this.minimumHeight; }
+ 
+@@ -274,7 +274,8 @@ export class NativeTitlebarPart extends BrowserTitlebarPart {
+ 		super.layout(width, height);
+ 
+ 		if (useWindowControlsOverlay(this.configurationService)) {
+-			const newHeight = Math.round(height * getZoomFactor(getWindow(this.element)));
++			// EXdeliver: the window controls belong to the first row; the projects strip under it is not theirs to centre in.
++			const newHeight = Math.round((height - this.exdeliverStripHeight) * getZoomFactor(getWindow(this.element)));
+ 			if (newHeight !== this.cachedWindowControlHeight) {
+ 				this.cachedWindowControlHeight = newHeight;
+ 				this.nativeHostService.updateWindowControls({

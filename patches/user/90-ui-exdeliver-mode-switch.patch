@@ -1,0 +1,155 @@
+diff --git a/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts b/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts
+new file mode 100644
+index 00000000..07311f15
+--- /dev/null
++++ b/src/vs/workbench/browser/parts/titlebar/exdeliverModeSwitch.ts
+@@ -0,0 +1,125 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: "IDE | WORLD" mode switch at the left of the custom title bar.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import { $, addDisposableListener, append, EventType } from '../../../../base/browser/dom.js';
++import { createStyleSheet } from '../../../../base/browser/domStylesheets.js';
++import { getDefaultHoverDelegate } from '../../../../base/browser/ui/hover/hoverDelegateFactory.js';
++import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { isMacintosh } from '../../../../base/common/platform.js';
++import { localize } from '../../../../nls.js';
++import { ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
++import { IHoverService } from '../../../../platform/hover/browser/hover.js';
++import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
++
++const WORLD_MODE_COMMAND = 'exdeliverCore.worldMode';
++const WORLD_MODE_CONTEXT_KEY = 'exdeliver.worldMode';
++const WORLD_MODE_CONTEXT_KEYS = new Set([WORLD_MODE_CONTEXT_KEY]);
++
++const STYLES = `
++.exdeliver-mode-switch {
++	position: relative;
++	z-index: 2500;
++	display: flex;
++	flex-shrink: 0;
++	align-items: center;
++	gap: 2px;
++	height: 22px;
++	margin-left: 8px;
++	padding: 2px;
++	box-sizing: border-box;
++	border-radius: 6px;
++	background-color: var(--vscode-toolbar-hoverBackground);
++	-webkit-app-region: no-drag;
++}
++.monaco-workbench.mac:not(.web):not(.fullscreen) .part.titlebar .exdeliver-mode-switch {
++	margin-left: 80px;
++}
++.exdeliver-mode-switch > button {
++	height: 18px;
++	padding: 0 9px;
++	border: 0;
++	border-radius: 4px;
++	background: transparent;
++	color: inherit;
++	font-family: inherit;
++	font-size: 10px;
++	font-weight: 600;
++	line-height: 18px;
++	letter-spacing: 0.06em;
++	opacity: 0.7;
++	cursor: pointer;
++}
++.exdeliver-mode-switch > button:hover {
++	opacity: 1;
++}
++.exdeliver-mode-switch > button:focus-visible {
++	outline: 1px solid var(--vscode-focusBorder);
++	outline-offset: -1px;
++}
++.exdeliver-mode-switch > button[aria-pressed="true"] {
++	background-color: var(--vscode-button-background);
++	color: var(--vscode-button-foreground);
++	opacity: 1;
++	cursor: default;
++}
++`;
++
++export class ExdeliverModeSwitch extends Disposable {
++
++	private readonly ideButton: HTMLButtonElement;
++	private readonly worldButton: HTMLButtonElement;
++
++	constructor(
++		container: HTMLElement,
++		@ICommandService private readonly commandService: ICommandService,
++		@IContextKeyService private readonly contextKeyService: IContextKeyService,
++		@IHoverService hoverService: IHoverService,
++		@IKeybindingService keybindingService: IKeybindingService,
++	) {
++		super();
++
++		const element = append(container, $('.exdeliver-mode-switch'));
++		element.setAttribute('role', 'group');
++		element.setAttribute('aria-label', localize('exdeliver.modeSwitch', "Mode"));
++		createStyleSheet(element, style => style.textContent = STYLES, this._store);
++
++		this.ideButton = append(element, $<HTMLButtonElement>('button.exdeliver-mode-ide'));
++		this.ideButton.textContent = 'IDE';
++		this.worldButton = append(element, $<HTMLButtonElement>('button.exdeliver-mode-world'));
++		this.worldButton.textContent = 'WORLD';
++
++		const shortcut = keybindingService.lookupKeybinding(WORLD_MODE_COMMAND)?.getLabel() ?? (isMacintosh ? '⌥⌘W' : 'Ctrl+Alt+W');
++		const tooltip = localize('exdeliver.modeSwitch.tooltip', "Switch between IDE and World mode ({0})", shortcut);
++		this._register(hoverService.setupManagedHover(getDefaultHoverDelegate('mouse'), element, tooltip));
++
++		this._register(addDisposableListener(this.ideButton, EventType.CLICK, () => this.setWorldMode(false)));
++		this._register(addDisposableListener(this.worldButton, EventType.CLICK, () => this.setWorldMode(true)));
++		this._register(this.contextKeyService.onDidChangeContext(e => {
++			if (e.affectsSome(WORLD_MODE_CONTEXT_KEYS)) {
++				this.update();
++			}
++		}));
++
++		this.update();
++	}
++
++	private isWorldMode(): boolean {
++		return this.contextKeyService.getContextKeyValue<boolean>(WORLD_MODE_CONTEXT_KEY) === true;
++	}
++
++	private setWorldMode(world: boolean): void {
++		if (this.isWorldMode() !== world) {
++			this.commandService.executeCommand(WORLD_MODE_COMMAND).then(undefined, onUnexpectedError);
++		}
++	}
++
++	private update(): void {
++		const world = this.isWorldMode();
++		this.ideButton.setAttribute('aria-pressed', String(!world));
++		this.worldButton.setAttribute('aria-pressed', String(world));
++	}
++}
+diff --git a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+index bfc8839c..c7aa21f7 100644
+--- a/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
++++ b/src/vs/workbench/browser/parts/titlebar/titlebarPart.ts
+@@ -30,6 +30,7 @@ import { IContextKey, IContextKeyService } from '../../../../platform/contextkey
+ import { IHostService } from '../../../services/host/browser/host.js';
+ import { WindowTitle } from './windowTitle.js';
+ import { CommandCenterControl } from './commandCenterControl.js';
++import { ExdeliverModeSwitch } from './exdeliverModeSwitch.js';
+ import { Categories } from '../../../../platform/action/common/actionCommonCategories.js';
+ import { HiddenItemStrategy, MenuWorkbenchToolBar, WorkbenchToolBar } from '../../../../platform/actions/browser/toolbar.js';
+ import { IActionViewItemService } from '../../../../platform/actions/browser/actionViewItemService.js';
+@@ -492,6 +493,11 @@ export class BrowserTitlebarPart extends Part implements ITitlebarPart {
+ 			this.installMenubar();
+ 		}
+ 
++		// EXdeliver: IDE | WORLD mode switch
++		if (!this.isAuxiliary && hasCustomTitlebar(this.configurationService, this.titleBarStyle)) {
++			this._register(this.instantiationService.createInstance(ExdeliverModeSwitch, this.leftContent));
++		}
++
+ 		// Title
+ 		this.title = append(this.centerContent, $('div.window-title'));
+ 		this.createTitle();

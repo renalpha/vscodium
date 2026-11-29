@@ -1,0 +1,796 @@
+diff --git a/build/next/index.ts b/build/next/index.ts
+index c439d777..6d553579 100644
+--- a/build/next/index.ts
++++ b/build/next/index.ts
+@@ -104,6 +104,7 @@ const desktopEntryPoints = [
+ 	'vs/sessions/sessions.desktop.main',
+ 	'vs/workbench/contrib/debug/node/telemetryApp',
+ 	'vs/platform/files/node/watcher/watcherMain',
++	'vs/workbench/contrib/exdeliverAgent/node/exdeliverCoreHostMain',
+ 	'vs/platform/localTranscription/node/localTranscriptionMain',
+ 	'vs/platform/terminal/node/ptyHostMain',
+ 	'vs/platform/agentHost/node/agentHostMain',
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/common/exdeliverCoreHost.ts b/src/vs/workbench/contrib/exdeliverAgent/common/exdeliverCoreHost.ts
+new file mode 100644
+index 00000000..05fc8f83
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/common/exdeliverCoreHost.ts
+@@ -0,0 +1,50 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: what the workbench and the core host say to each other.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++export const EXDELIVER_CORE_HOST_CHANNEL = 'exdeliverCoreHost';
++export const EXDELIVER_CORE_HOST_MODULE = 'vs/workbench/contrib/exdeliverAgent/node/exdeliverCoreHostMain';
++
++/** What has to answer synchronously inside the core host. The workbench keeps it current. */
++export interface IExdeliverCoreHostSnapshot {
++	configuration?: object;
++	folders?: { path: string; name: string }[];
++	trusted?: boolean;
++	activeFile?: string;
++	openFiles?: string[];
++	appName?: string;
++	appRoot?: string;
++	language?: string;
++}
++
++export interface IExdeliverCoreHostStart {
++	/** The folder of the adapter (`main.cjs`, `vscode.cjs`). */
++	readonly hostRoot: string;
++	/** The folder of the agent backend (`src/`, `media/`, `package.json`). */
++	readonly backendRoot: string;
++	/** A folder the backend may keep files in. */
++	readonly storageRoot: string;
++	readonly snapshot: IExdeliverCoreHostSnapshot;
++	readonly state: { global: object; workspace: object };
++}
++
++/** What the processes working inside one project use: percent of one core, bytes, and how many they are. */
++export interface IExdeliverProjectUsage {
++	readonly cpu: number;
++	readonly memory: number;
++	readonly processes: number;
++}
++
++/** The core host asks the workbench to do something only the workbench can do. */
++export interface IExdeliverCoreHostRequest {
++	readonly id: number;
++	readonly method: string;
++	readonly args: unknown[];
++}
++
++export interface IExdeliverCoreHostResponse {
++	readonly id: number;
++	readonly error?: string;
++	readonly value?: unknown;
++}
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverCoreHost.contribution.ts b/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverCoreHost.contribution.ts
+new file mode 100644
+index 00000000..17deed7a
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/electron-browser/exdeliverCoreHost.contribution.ts
+@@ -0,0 +1,568 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the workbench's side of the core host.
++ *
++ *  The agent backend runs in a utility process of the IDE (the core host). It is not an
++ *  extension and does not use the extension host. This contribution starts that process
++ *  with the window, keeps it informed (settings, workspace folders, the active editor), and
++ *  does for it what only the workbench can do: ask the user, open editors and panels, search
++ *  the workspace, run commands, keep secrets and state.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import { CancellationToken } from '../../../../base/common/cancellation.js';
++import { DeferredPromise } from '../../../../base/common/async.js';
++import { Disposable, DisposableStore, IDisposable, toDisposable } from '../../../../base/common/lifecycle.js';
++import Severity from '../../../../base/common/severity.js';
++import { URI } from '../../../../base/common/uri.js';
++import { IChannel } from '../../../../base/parts/ipc/common/ipc.js';
++import { IClipboardService } from '../../../../platform/clipboard/common/clipboardService.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
++import { ConfigurationTarget, IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
++import { IDialogService, IFileDialogService } from '../../../../platform/dialogs/common/dialogs.js';
++import { FileOperation, IFileService } from '../../../../platform/files/common/files.js';
++import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
++import { ILogService } from '../../../../platform/log/common/log.js';
++import { INotificationService } from '../../../../platform/notification/common/notification.js';
++import { IOpenerService } from '../../../../platform/opener/common/opener.js';
++import { IProgressService, ProgressLocation } from '../../../../platform/progress/common/progress.js';
++import { IQuickInputService, IQuickPickItem, QuickPickInput } from '../../../../platform/quickinput/common/quickInput.js';
++import { ISecretStorageService } from '../../../../platform/secrets/common/secrets.js';
++import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
++import { IWorkspaceContextService } from '../../../../platform/workspace/common/workspace.js';
++import { IWorkspaceTrustManagementService } from '../../../../platform/workspace/common/workspaceTrust.js';
++import { EditorResourceAccessor } from '../../../common/editor.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++import { ACTIVE_GROUP, IEditorService } from '../../../services/editor/common/editorService.js';
++import { INativeWorkbenchEnvironmentService } from '../../../services/environment/electron-browser/environmentService.js';
++import { ISearchService } from '../../../services/search/common/search.js';
++import { QueryBuilder } from '../../../services/search/common/queryBuilder.js';
++import { IStatusbarEntryAccessor, IStatusbarService, StatusbarAlignment } from '../../../services/statusbar/browser/statusbar.js';
++import { ITextFileService } from '../../../services/textfile/common/textfiles.js';
++import { IUtilityProcessWorkerWorkbenchService } from '../../../services/utilityProcess/electron-browser/utilityProcessWorkerWorkbenchService.js';
++import { WebviewInput } from '../../webviewPanel/browser/webviewEditorInput.js';
++import { IWebviewWorkbenchService } from '../../webviewPanel/browser/webviewWorkbenchService.js';
++import { EXDELIVER_CORE_HOST_CHANNEL, EXDELIVER_CORE_HOST_MODULE, IExdeliverCoreHostRequest, IExdeliverCoreHostSnapshot, IExdeliverCoreHostStart, IExdeliverProjectUsage } from '../common/exdeliverCoreHost.js';
++
++/** The settings the backend reads. */
++const CONFIGURATION_SECTION = 'exdeliverCore';
++/** Where the backend's stored state is kept, as one JSON object per scope. */
++const STATE_STORAGE_KEY = 'exdeliver.core.state';
++const SECRET_PREFIX = 'exdeliver.core/';
++
++interface IQuickPickRow {
++	readonly label: string;
++	readonly description?: string;
++	readonly detail?: string;
++	readonly picked?: boolean;
++	readonly separator?: boolean;
++}
++
++interface IIndexedPick extends IQuickPickItem {
++	readonly index: number;
++}
++
++export class ExdeliverCoreHostContribution extends Disposable implements IWorkbenchContribution {
++
++	static readonly ID = 'workbench.contrib.exdeliverCoreHost';
++
++	static instance: ExdeliverCoreHostContribution | undefined;
++
++	private channel: IChannel | undefined;
++	private readonly commands = new Map<string, IDisposable>();
++	private readonly statusItems = new Map<string, IStatusbarEntryAccessor>();
++	private readonly progress = new Map<number, DeferredPromise<void>>();
++	private readonly progressReporters = new Map<number, (message: string) => void>();
++	private readonly panels = new Map<string, WebviewInput>();
++	private progressSequence = 0;
++	private restarts = 0;
++
++	constructor(
++		@IUtilityProcessWorkerWorkbenchService private readonly utilityProcessWorkerWorkbenchService: IUtilityProcessWorkerWorkbenchService,
++		@INativeWorkbenchEnvironmentService private readonly environmentService: INativeWorkbenchEnvironmentService,
++		@IWorkspaceContextService private readonly workspaceContextService: IWorkspaceContextService,
++		@IConfigurationService private readonly configurationService: IConfigurationService,
++		@IWorkspaceTrustManagementService private readonly workspaceTrustManagementService: IWorkspaceTrustManagementService,
++		@IEditorService private readonly editorService: IEditorService,
++		@ICommandService private readonly commandService: ICommandService,
++		@IQuickInputService private readonly quickInputService: IQuickInputService,
++		@INotificationService private readonly notificationService: INotificationService,
++		@IDialogService private readonly dialogService: IDialogService,
++		@IFileDialogService private readonly fileDialogService: IFileDialogService,
++		@IStatusbarService private readonly statusbarService: IStatusbarService,
++		@IProgressService private readonly progressService: IProgressService,
++		@ISearchService private readonly searchService: ISearchService,
++		@ISecretStorageService private readonly secretStorageService: ISecretStorageService,
++		@IStorageService private readonly storageService: IStorageService,
++		@IOpenerService private readonly openerService: IOpenerService,
++		@IClipboardService private readonly clipboardService: IClipboardService,
++		@ITextFileService private readonly textFileService: ITextFileService,
++		@IFileService private readonly fileService: IFileService,
++		@IWebviewWorkbenchService private readonly webviewWorkbenchService: IWebviewWorkbenchService,
++		@IInstantiationService private readonly instantiationService: IInstantiationService,
++		@ILogService private readonly logService: ILogService,
++	) {
++		super();
++		ExdeliverCoreHostContribution.instance = this;
++
++		this._register(toDisposable(() => {
++			for (const command of this.commands.values()) {
++				command.dispose();
++			}
++			for (const item of this.statusItems.values()) {
++				item.dispose();
++			}
++		}));
++
++		this._register(this.configurationService.onDidChangeConfiguration(e => {
++			if (e.affectsConfiguration(CONFIGURATION_SECTION)) {
++				this.update({ configuration: this.configuration() });
++			}
++		}));
++		this._register(this.workspaceContextService.onDidChangeWorkspaceFolders(() => this.update({ folders: this.folders() })));
++		this._register(this.workspaceTrustManagementService.onDidChangeTrust(trusted => this.update({ trusted })));
++		this._register(this.editorService.onDidActiveEditorChange(() => this.update({ activeFile: this.activeFile() })));
++		this._register(this.textFileService.files.onDidSave(e => this.fileEvent('saved', e.model.resource)));
++		this._register(this.fileService.onDidRunOperation(e => {
++			if (e.isOperation(FileOperation.DELETE)) {
++				this.fileEvent('deleted', e.resource);
++			}
++		}));
++
++		this.start();
++	}
++
++	// --- the process ---------------------------------------------------------------------
++
++	private async start(): Promise<void> {
++		const store = new DisposableStore();
++		try {
++			const { client, onDidTerminate } = store.add(await this.utilityProcessWorkerWorkbenchService.createWorker({
++				moduleId: EXDELIVER_CORE_HOST_MODULE,
++				type: 'exdeliverCoreHost',
++				name: 'exdeliver-core-host',
++			}));
++			const channel = client.getChannel(EXDELIVER_CORE_HOST_CHANNEL);
++
++			// The backend asks as soon as it starts, so the answers are wired first.
++			store.add(channel.listen<IExdeliverCoreHostRequest>('request')(request => this.answer(channel, request)));
++			store.add(channel.listen<string>('log')(line => this.logService.info(`[exdeliver core host] ${line}`)));
++
++			onDidTerminate.then(({ reason }) => {
++				store.dispose();
++				if (this.channel === channel) {
++					this.channel = undefined;
++				}
++				if (this._store.isDisposed || reason?.code === 0) {
++					return;
++				}
++				this.logService.error(`[exdeliver core host] ended unexpectedly (code ${reason?.code}, signal ${reason?.signal})`);
++				// A backend that keeps dying is not brought back for ever.
++				if (this.restarts++ < 3) {
++					this.start();
++				}
++			});
++
++			const appRoot = this.environmentService.appRoot;
++			const options: IExdeliverCoreHostStart = {
++				hostRoot: `${appRoot}/exdeliver-core/host`,
++				backendRoot: `${appRoot}/exdeliver-core/backend`,
++				storageRoot: URI.joinPath(this.environmentService.userRoamingDataHome, 'globalStorage', 'exdeliver.core').fsPath,
++				snapshot: {
++					configuration: this.configuration(),
++					folders: this.folders(),
++					trusted: this.workspaceTrustManagementService.isWorkspaceTrusted(),
++					activeFile: this.activeFile(),
++					appName: 'EXdeliver Core IDE',
++					appRoot,
++				},
++				state: {
++					global: this.readState(StorageScope.APPLICATION),
++					workspace: this.readState(StorageScope.WORKSPACE),
++				},
++			};
++			await channel.call('start', options);
++			this.channel = channel;
++		} catch (error) {
++			store.dispose();
++			this.logService.error('[exdeliver core host] could not be started', error);
++		}
++	}
++
++	/**
++	 * What the processes working inside each of these folders use. The workbench has no shell
++	 * to ask with; the core host does.
++	 */
++	async projectUsage(projects: string[]): Promise<Record<string, IExdeliverProjectUsage>> {
++		if (!this.channel || !projects.length) {
++			return {};
++		}
++		return this.channel.call<Record<string, IExdeliverProjectUsage>>('usage', projects).then(undefined, () => ({}));
++	}
++
++	private update(snapshot: IExdeliverCoreHostSnapshot): void {
++		this.channel?.call('update', snapshot).then(undefined, () => undefined);
++	}
++
++	private fileEvent(kind: string, resource: URI): void {
++		if (resource.scheme === 'file') {
++			this.channel?.call('fileEvent', { kind, file: resource.fsPath }).then(undefined, () => undefined);
++		}
++	}
++
++	private configuration(): object {
++		return { [CONFIGURATION_SECTION]: this.configurationService.getValue<object>(CONFIGURATION_SECTION) ?? {} };
++	}
++
++	private folders(): { path: string; name: string }[] {
++		return this.workspaceContextService.getWorkspace().folders
++			.filter(folder => folder.uri.scheme === 'file')
++			.map(folder => ({ path: folder.uri.fsPath, name: folder.name }));
++	}
++
++	private activeFile(): string {
++		const resource = EditorResourceAccessor.getOriginalUri(this.editorService.activeEditor);
++		return resource?.scheme === 'file' ? resource.fsPath : '';
++	}
++
++	private readState(scope: StorageScope): Record<string, unknown> {
++		try {
++			return JSON.parse(this.storageService.get(STATE_STORAGE_KEY, scope, '{}')) ?? {};
++		} catch {
++			return {};
++		}
++	}
++
++	// --- what the core host asks for ---------------------------------------------------------
++
++	private answer(channel: IChannel, request: IExdeliverCoreHostRequest): void {
++		Promise.resolve()
++			.then(() => this.handle(channel, request.method, request.args))
++			.then(
++				value => channel.call('respond', { id: request.id, value: value === undefined ? null : value }),
++				error => channel.call('respond', { id: request.id, error: String(error?.message ?? error) }),
++			)
++			.then(undefined, () => undefined);
++	}
++
++	private async handle(channel: IChannel, method: string, args: unknown[]): Promise<unknown> {
++		switch (method) {
++			case 'commands.register': return this.registerCommand(channel, String(args[0]));
++			case 'commands.unregister': this.commands.get(String(args[0]))?.dispose(); this.commands.delete(String(args[0])); return;
++			case 'commands.execute': return this.executeCommand(String(args[0]), Array.isArray(args[1]) ? args[1] : []);
++			case 'config.update': return this.updateConfiguration(String(args[0]), args[1], String(args[2]));
++			case 'state.update': return this.updateState(String(args[0]), String(args[1]), args[2] as string | null);
++			case 'secrets.get': return (await this.secretStorageService.get(SECRET_PREFIX + String(args[0]))) ?? null;
++			case 'secrets.store': return this.secretStorageService.set(SECRET_PREFIX + String(args[0]), String(args[1]));
++			case 'secrets.delete': return this.secretStorageService.delete(SECRET_PREFIX + String(args[0]));
++			case 'ui.message': return this.message(String(args[0]), String(args[1]), args[2] as { modal?: boolean; detail?: string }, args[3] as string[]);
++			case 'ui.quickPick': return this.quickPick(args[0] as IQuickPickRow[], args[1] as Record<string, unknown>);
++			case 'ui.inputBox': return this.inputBox(args[0] as Record<string, unknown>);
++			case 'ui.openDialog': return this.openDialog(args[0] as Record<string, unknown>);
++			case 'ui.saveDialog': return this.saveDialog(args[0] as Record<string, unknown>);
++			case 'ui.status': return this.status(String(args[0]), Number(args[1]) || 0);
++			case 'ui.statusItem': return this.statusItem(String(args[0]), args[1] as Record<string, unknown> | null);
++			case 'ui.progressStart': return this.progressStart(String(args[0]));
++			case 'ui.progressReport': this.progressReporters.get(Number(args[0]))?.(String(args[1])); return;
++			case 'ui.progressEnd': this.progress.get(Number(args[0]))?.complete(); return;
++			case 'workspace.findFiles': return this.findFiles(args[0] as { base: string; pattern: string }, String(args[1] ?? ''), args[2] === true, Number(args[3]) || 0);
++			case 'editor.open': return this.openEditor(String(args[0]), args[1] as Record<string, unknown>);
++			case 'editor.openUntitled': return this.openUntitled(String(args[0]), String(args[1]));
++			case 'env.openExternal': return this.openerService.open(URI.parse(String(args[0])), { openExternal: true });
++			case 'env.clipboardRead': return this.clipboardService.readText();
++			case 'env.clipboardWrite': return this.clipboardService.writeText(String(args[0]));
++			case 'panel.open': return this.openPanel(channel, String(args[0]), String(args[1]), String(args[2]), args[3] as { enableScripts?: boolean; retainContextWhenHidden?: boolean; localResourceRoots?: string[] });
++			case 'panel.html': this.panels.get(String(args[0]))?.webview.setHtml(String(args[1])); return;
++			case 'panel.post': return (await this.panels.get(String(args[0]))?.webview.postMessage(args[1])) ?? false;
++			case 'panel.title': this.panels.get(String(args[0]))?.setWebviewTitle(String(args[1])); return;
++			case 'panel.reveal': return this.revealPanel(String(args[0]), args[1] === true);
++			case 'panel.close': this.panels.get(String(args[0]))?.dispose(); return;
++		}
++		throw new Error(`The workbench does not know '${method}'.`);
++	}
++
++	// --- commands ----------------------------------------------------------------------------
++
++	/** A command of the backend becomes a command of the workbench that runs in the core host. */
++	private registerCommand(channel: IChannel, id: string): void {
++		this.commands.get(id)?.dispose();
++		this.commands.set(id, CommandsRegistry.registerCommand(id, (_accessor, ...args: unknown[]) => {
++			return channel.call('invoke', { id, args: args.map(arg => this.toData(arg)) });
++		}));
++	}
++
++	private async executeCommand(id: string, args: unknown[]): Promise<unknown> {
++		const result = await this.commandService.executeCommand(id, ...args.map(arg => this.revive(arg)));
++		return this.toData(result);
++	}
++
++	/** A resource the backend names arrives as its parts and is made a URI again. */
++	private revive(value: unknown): unknown {
++		if (value && typeof value === 'object' && typeof (value as { $uri?: unknown }).$uri === 'string') {
++			return URI.parse((value as { $uri: string }).$uri);
++		}
++		return value;
++	}
++
++	private toData(value: unknown): unknown {
++		if (value === undefined || value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
++			return value ?? null;
++		}
++		if (URI.isUri(value)) {
++			return value.scheme === 'file' ? value.fsPath : value.toString();
++		}
++		try {
++			return JSON.parse(JSON.stringify(value));
++		} catch {
++			return null;
++		}
++	}
++
++	// --- settings, state ---------------------------------------------------------------------
++
++	private updateConfiguration(key: string, value: unknown, where: string): Promise<void> {
++		if (where === 'user') {
++			return this.configurationService.updateValue(key, value, ConfigurationTarget.USER);
++		}
++		if (where === 'workspace') {
++			return this.configurationService.updateValue(key, value, ConfigurationTarget.WORKSPACE);
++		}
++		return this.configurationService.updateValue(key, value);
++	}
++
++	private updateState(scopeName: string, key: string, json: string | null): void {
++		const scope = scopeName === 'workspace' ? StorageScope.WORKSPACE : StorageScope.APPLICATION;
++		const state = this.readState(scope);
++		if (json === null) {
++			delete state[key];
++		} else {
++			state[key] = JSON.parse(json);
++		}
++		this.storageService.store(STATE_STORAGE_KEY, JSON.stringify(state), scope, StorageTarget.MACHINE);
++	}
++
++	// --- asking the user ---------------------------------------------------------------------
++
++	private async message(kind: string, text: string, options: { modal?: boolean; detail?: string } | undefined, titles: string[] | undefined): Promise<number> {
++		const severity = kind === 'error' ? Severity.Error : kind === 'warning' ? Severity.Warning : Severity.Info;
++		const choices = Array.isArray(titles) ? titles : [];
++		if (options?.modal) {
++			const { result } = await this.dialogService.prompt<number>({
++				type: severity,
++				message: text,
++				detail: options.detail || undefined,
++				buttons: choices.map((label, index) => ({ label, run: () => index })),
++				cancelButton: { run: () => -1 },
++			});
++			return result ?? -1;
++		}
++		if (!choices.length) {
++			// A notice with nothing to choose is shown and not waited for.
++			this.notificationService.notify({ severity, message: text });
++			return -1;
++		}
++		return new Promise<number>(resolve => {
++			let chosen = false;
++			this.notificationService.prompt(
++				severity,
++				text,
++				choices.map((label, index) => ({ label, run: () => { chosen = true; resolve(index); } })),
++				{ onCancel: () => { if (!chosen) { resolve(-1); } } },
++			);
++		});
++	}
++
++	private async quickPick(rows: IQuickPickRow[], options: Record<string, unknown>): Promise<number | number[] | null> {
++		const items: QuickPickInput<IIndexedPick>[] = rows.map((row, index) => row.separator
++			? { type: 'separator', label: row.label }
++			: { index, label: row.label, description: row.description || undefined, detail: row.detail || undefined, picked: row.picked });
++		const common = {
++			title: options.title ? String(options.title) : undefined,
++			placeHolder: options.placeHolder ? String(options.placeHolder) : undefined,
++			matchOnDescription: options.matchOnDescription === true,
++			matchOnDetail: options.matchOnDetail === true,
++			ignoreFocusLost: options.ignoreFocusOut === true,
++		};
++		if (options.canPickMany === true) {
++			const picked = await this.quickInputService.pick(items, { ...common, canPickMany: true });
++			return picked ? picked.map(item => item.index) : null;
++		}
++		const picked = await this.quickInputService.pick(items, { ...common, canPickMany: false });
++		return picked ? picked.index : null;
++	}
++
++	private async inputBox(options: Record<string, unknown>): Promise<string | null> {
++		const value = await this.quickInputService.input({
++			title: options.title ? String(options.title) : undefined,
++			prompt: options.prompt ? String(options.prompt) : undefined,
++			placeHolder: options.placeHolder ? String(options.placeHolder) : undefined,
++			value: options.value ? String(options.value) : undefined,
++			password: options.password === true,
++			ignoreFocusLost: options.ignoreFocusOut === true,
++		});
++		return value ?? null;
++	}
++
++	private async openDialog(options: Record<string, unknown>): Promise<string[]> {
++		const filters = options.filters && typeof options.filters === 'object'
++			? Object.entries(options.filters as Record<string, string[]>).map(([name, extensions]) => ({ name, extensions }))
++			: undefined;
++		const picked = await this.fileDialogService.showOpenDialog({
++			title: options.title ? String(options.title) : undefined,
++			openLabel: options.openLabel ? String(options.openLabel) : undefined,
++			canSelectFiles: options.canSelectFiles !== false,
++			canSelectFolders: options.canSelectFolders === true,
++			canSelectMany: options.canSelectMany === true,
++			defaultUri: options.defaultPath ? URI.file(String(options.defaultPath)) : undefined,
++			filters,
++		});
++		return (picked ?? []).map(resource => resource.fsPath);
++	}
++
++	private async saveDialog(options: Record<string, unknown>): Promise<string | null> {
++		const filters = options.filters && typeof options.filters === 'object'
++			? Object.entries(options.filters as Record<string, string[]>).map(([name, extensions]) => ({ name, extensions }))
++			: undefined;
++		const picked = await this.fileDialogService.showSaveDialog({
++			title: options.title ? String(options.title) : undefined,
++			saveLabel: options.saveLabel ? String(options.saveLabel) : undefined,
++			defaultUri: options.defaultPath ? URI.file(String(options.defaultPath)) : undefined,
++			filters,
++		});
++		return picked?.scheme === 'file' ? picked.fsPath : null;
++	}
++
++	private status(text: string, timeout: number): void {
++		const handle = this.notificationService.status(text, timeout > 0 ? { hideAfter: timeout } : undefined);
++		if (timeout <= 0) {
++			setTimeout(() => handle.close(), 5000);
++		}
++	}
++
++	private statusItem(id: string, item: Record<string, unknown> | null): void {
++		const existing = this.statusItems.get(id);
++		if (!item || item.visible !== true) {
++			existing?.dispose();
++			this.statusItems.delete(id);
++			return;
++		}
++		const text = String(item.text ?? '');
++		const entry = {
++			name: String(item.name || 'EXdeliver'),
++			text,
++			ariaLabel: text,
++			tooltip: item.tooltip ? String(item.tooltip) : undefined,
++			command: item.command ? String(item.command) : undefined,
++		};
++		if (existing) {
++			existing.update(entry);
++			return;
++		}
++		this.statusItems.set(id, this.statusbarService.addEntry(
++			entry,
++			id,
++			item.alignment === 'right' ? StatusbarAlignment.RIGHT : StatusbarAlignment.LEFT,
++			Number(item.priority) || 0,
++		));
++	}
++
++	private progressStart(title: string): number {
++		const id = ++this.progressSequence;
++		const done = new DeferredPromise<void>();
++		this.progress.set(id, done);
++		this.progressService.withProgress({ location: ProgressLocation.Notification, title }, progress => {
++			this.progressReporters.set(id, message => progress.report({ message }));
++			return done.p;
++		}).then(undefined, () => undefined).finally(() => {
++			this.progress.delete(id);
++			this.progressReporters.delete(id);
++		});
++		return id;
++	}
++
++	// --- the workspace -----------------------------------------------------------------------
++
++	private async findFiles(include: { base: string; pattern: string }, exclude: string, noDefaultExcludes: boolean, maxResults: number): Promise<string[]> {
++		const folders = include.base ? [URI.file(include.base)] : this.workspaceContextService.getWorkspace().folders;
++		if (!folders.length) {
++			return [];
++		}
++		const queryBuilder = this.instantiationService.createInstance(QueryBuilder);
++		const query = queryBuilder.file(folders, {
++			_reason: 'exdeliverCoreHost',
++			includePattern: include.pattern || undefined,
++			excludePattern: exclude ? [{ pattern: exclude }] : undefined,
++			maxResults: maxResults || undefined,
++			disregardExcludeSettings: noDefaultExcludes,
++			disregardSearchExcludeSettings: true,
++			disregardIgnoreFiles: true,
++		});
++		const found = await this.searchService.fileSearch(query, CancellationToken.None);
++		return found.results.filter(match => match.resource.scheme === 'file').map(match => match.resource.fsPath);
++	}
++
++	private async openEditor(file: string, options: Record<string, unknown> | undefined): Promise<void> {
++		const range = options?.selection as { startLine: number; startColumn: number; endLine: number; endColumn: number } | null | undefined;
++		await this.editorService.openEditor({
++			resource: URI.file(file),
++			options: {
++				preserveFocus: options?.preserveFocus === true,
++				pinned: options?.preview === false,
++				selection: range ? {
++					startLineNumber: range.startLine + 1,
++					startColumn: range.startColumn + 1,
++					endLineNumber: range.endLine + 1,
++					endColumn: range.endColumn + 1,
++				} : undefined,
++			},
++		});
++	}
++
++	private async openUntitled(contents: string, languageId: string): Promise<string> {
++		const pane = await this.editorService.openEditor({ resource: undefined, contents, languageId: languageId || undefined, options: { pinned: true } });
++		return pane?.input?.resource?.toString() ?? 'untitled';
++	}
++
++	// --- editor panels -----------------------------------------------------------------------
++
++	/**
++	 * A panel in the editor area whose document the backend writes (the World viewer).
++	 * The document is the backend's; the panel, like every editor, is the workbench's.
++	 */
++	private openPanel(channel: IChannel, id: string, viewType: string, title: string, options: { enableScripts?: boolean; retainContextWhenHidden?: boolean; localResourceRoots?: string[] } | undefined): void {
++		const input = this.webviewWorkbenchService.openWebview(
++			{
++				title,
++				providedViewType: viewType,
++				options: { retainContextWhenHidden: options?.retainContextWhenHidden === true },
++				contentOptions: {
++					allowScripts: options?.enableScripts === true,
++					localResourceRoots: (options?.localResourceRoots ?? []).map(root => URI.file(root)),
++				},
++				extension: undefined,
++			},
++			viewType,
++			title,
++			undefined,
++			{ group: ACTIVE_GROUP, preserveFocus: true },
++		);
++		this.panels.set(id, input);
++		const listeners = new DisposableStore();
++		listeners.add(input.webview.onMessage(event => {
++			channel.call('panelEvent', { id, kind: 'message', message: this.toData(event.message) }).then(undefined, () => undefined);
++		}));
++		listeners.add(input.onWillDispose(() => {
++			listeners.dispose();
++			this.panels.delete(id);
++			channel.call('panelEvent', { id, kind: 'closed' }).then(undefined, () => undefined);
++		}));
++	}
++
++	private async revealPanel(id: string, preserveFocus: boolean): Promise<void> {
++		const input = this.panels.get(id);
++		if (input) {
++			await this.editorService.openEditor(input, { preserveFocus, pinned: true });
++		}
++	}
++}
++
++registerWorkbenchContribution2(ExdeliverCoreHostContribution.ID, ExdeliverCoreHostContribution, WorkbenchPhase.BlockRestore);
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/node/exdeliverCoreHostMain.ts b/src/vs/workbench/contrib/exdeliverAgent/node/exdeliverCoreHostMain.ts
+new file mode 100644
+index 00000000..e4af3ca1
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/node/exdeliverCoreHostMain.ts
+@@ -0,0 +1,133 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the core host process.
++ *
++ *  A utility process of the IDE, started with a workbench window, that runs the agent
++ *  backend. The backend itself and the adapter it runs against are plain CommonJS files
++ *  shipped with the application (`exdeliver-core/host`, `exdeliver-core/backend`); this
++ *  entry point loads them and carries messages between them and the workbench.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import * as nodeModule from 'module';
++import { Emitter, Event } from '../../../../base/common/event.js';
++import { IServerChannel } from '../../../../base/parts/ipc/common/ipc.js';
++import { Server as UtilityProcessServer } from '../../../../base/parts/ipc/node/ipc.mp.js';
++import { EXDELIVER_CORE_HOST_CHANNEL, IExdeliverCoreHostRequest, IExdeliverCoreHostResponse, IExdeliverCoreHostSnapshot, IExdeliverCoreHostStart } from '../common/exdeliverCoreHost.js';
++
++/** The adapter's side of the conversation (core-host/vscode.cjs, `host`). */
++interface IBackendHost {
++	update(snapshot: IExdeliverCoreHostSnapshot): void;
++	fileEvent(kind: string, file: string): void;
++	panelEvent(id: string, kind: string, data: unknown): void;
++	invoke(id: string, args: unknown[]): Promise<unknown>;
++	projectUsage(projects: string[]): Promise<unknown>;
++	commandIds(): string[];
++}
++
++interface IBackend {
++	readonly host: IBackendHost;
++	readonly activated: Promise<unknown>;
++	stop(): Promise<void>;
++}
++
++/** What crosses the process boundary is data. */
++function data<T>(value: T): T {
++	return value === undefined ? value : JSON.parse(JSON.stringify(value)) as T;
++}
++
++class ExdeliverCoreHostChannel implements IServerChannel {
++
++	private readonly onRequest = new Emitter<IExdeliverCoreHostRequest>();
++	private readonly onLog = new Emitter<string>();
++	private readonly pending = new Map<number, { resolve: (value: unknown) => void; reject: (error: Error) => void }>();
++	private sequence = 0;
++	private backend: IBackend | undefined;
++
++	constructor() {
++		// The backend is a long-lived program with many moving parts; one failed
++		// promise in it must not end the process the chat depends on.
++		process.on('uncaughtException', error => this.onLog.fire(`uncaught exception: ${error?.stack ?? error}`));
++		process.on('unhandledRejection', reason => this.onLog.fire(`unhandled rejection: ${(reason as Error)?.stack ?? reason}`));
++	}
++
++	listen<T>(_context: unknown, event: string): Event<T> {
++		switch (event) {
++			case 'request': return this.onRequest.event as Event<unknown> as Event<T>;
++			case 'log': return this.onLog.event as Event<unknown> as Event<T>;
++		}
++		throw new Error(`No event: ${event}`);
++	}
++
++	async call<T>(_context: unknown, command: string, arg?: unknown): Promise<T> {
++		switch (command) {
++			case 'start': return await this.start(arg as IExdeliverCoreHostStart) as T;
++			case 'respond': return this.respond(arg as IExdeliverCoreHostResponse) as T;
++			case 'invoke': {
++				const { id, args } = arg as { id: string; args: unknown[] };
++				return data(await this.requireBackend().host.invoke(id, args)) as T;
++			}
++			case 'usage': return data(await this.requireBackend().host.projectUsage(arg as string[])) as T;
++			case 'update': return this.requireBackend().host.update(arg as IExdeliverCoreHostSnapshot) as T;
++			case 'fileEvent': {
++				const { kind, file } = arg as { kind: string; file: string };
++				return this.requireBackend().host.fileEvent(kind, file) as T;
++			}
++			case 'panelEvent': {
++				const { id, kind, message } = arg as { id: string; kind: string; message: unknown };
++				return this.requireBackend().host.panelEvent(id, kind, message) as T;
++			}
++		}
++		throw new Error(`No command: ${command}`);
++	}
++
++	private requireBackend(): IBackend {
++		if (!this.backend) {
++			throw new Error('The core host has not been started.');
++		}
++		return this.backend;
++	}
++
++	private async start(options: IExdeliverCoreHostStart): Promise<string[]> {
++		if (this.backend) {
++			return this.backend.host.commandIds();
++		}
++		const nativeRequire = nodeModule.createRequire(import.meta.url);
++		const main = nativeRequire(`${options.hostRoot}/main.cjs`) as { start(options: object): IBackend };
++		this.backend = main.start({
++			rpc: {
++				call: (method: string, ...args: unknown[]) => this.request(method, args),
++				log: (line: string) => this.onLog.fire(String(line)),
++			},
++			backendRoot: options.backendRoot,
++			storageRoot: options.storageRoot,
++			snapshot: options.snapshot,
++			state: options.state,
++		});
++		await this.backend.activated;
++		return this.backend.host.commandIds();
++	}
++
++	private request(method: string, args: unknown[]): Promise<unknown> {
++		return new Promise((resolve, reject) => {
++			const id = ++this.sequence;
++			this.pending.set(id, { resolve, reject });
++			this.onRequest.fire({ id, method, args: data(args) });
++		});
++	}
++
++	private respond(response: IExdeliverCoreHostResponse): void {
++		const waiting = this.pending.get(response.id);
++		if (!waiting) {
++			return;
++		}
++		this.pending.delete(response.id);
++		if (response.error !== undefined) {
++			waiting.reject(new Error(response.error));
++		} else {
++			waiting.resolve(response.value);
++		}
++	}
++}
++
++const server = new UtilityProcessServer();
++server.registerChannel(EXDELIVER_CORE_HOST_CHANNEL, new ExdeliverCoreHostChannel());
+diff --git a/src/vs/workbench/workbench.desktop.main.ts b/src/vs/workbench/workbench.desktop.main.ts
+index 5278709d..64bbf47a 100644
+--- a/src/vs/workbench/workbench.desktop.main.ts
++++ b/src/vs/workbench/workbench.desktop.main.ts
+@@ -128,6 +128,10 @@ import './contrib/localization/electron-browser/localization.contribution.js';
+ // Explorer
+ import './contrib/files/electron-browser/fileActions.contribution.js';
+ 
++// EXdeliver core host
++import './contrib/exdeliverAgent/electron-browser/exdeliverCoreHost.contribution.js';
++import './contrib/exdeliverAgent/electron-browser/exdeliverProjectsBar.contribution.js';
++
+ // CodeEditor Contributions
+ import './contrib/codeEditor/electron-browser/codeEditor.contribution.js';
+ 

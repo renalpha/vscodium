@@ -1,0 +1,597 @@
+diff --git a/src/vs/code/electron-browser/workbench/workbench.html b/src/vs/code/electron-browser/workbench/workbench.html
+index 47c5748b..f72dcd78 100644
+--- a/src/vs/code/electron-browser/workbench/workbench.html
++++ b/src/vs/code/electron-browser/workbench/workbench.html
+@@ -23,6 +23,7 @@
+ 				frame-src
+ 					'self'
+ 					vscode-webview:
++					http://127.0.0.1:*
+ 				;
+ 				script-src
+ 					'self'
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverAgent.contribution.ts b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverAgent.contribution.ts
+new file mode 100644
+index 00000000..095c0969
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverAgent.contribution.ts
+@@ -0,0 +1,317 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the agent chat as a view of the workbench itself.
++ *
++ *  The view's code and stylesheet are compiled into the workbench (exdeliverAgentBundle and
++ *  exdeliverAgentStyles, generated from the EXdeliver Core sources) and mounted in this pane:
++ *  no webview, no second document, the workbench's own theme variables. The agent's backend
++ *  runs in the core host, a process of the IDE (see electron-browser/exdeliverCoreHost); the
++ *  two talk over three commands.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import { $ } from '../../../../base/browser/dom.js';
++import { Codicon } from '../../../../base/common/codicons.js';
++import { toDisposable } from '../../../../base/common/lifecycle.js';
++import { localize, localize2 } from '../../../../nls.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IConfigurationService } from '../../../../platform/configuration/common/configuration.js';
++import { IContextMenuService } from '../../../../platform/contextview/browser/contextView.js';
++import { IHoverService } from '../../../../platform/hover/browser/hover.js';
++import { SyncDescriptor } from '../../../../platform/instantiation/common/descriptors.js';
++import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
++import { IKeybindingService } from '../../../../platform/keybinding/common/keybinding.js';
++import { IOpenerService } from '../../../../platform/opener/common/opener.js';
++import { Registry } from '../../../../platform/registry/common/platform.js';
++import { ColorScheme } from '../../../../platform/theme/common/theme.js';
++import { registerIcon } from '../../../../platform/theme/common/iconRegistry.js';
++import { IThemeService } from '../../../../platform/theme/common/themeService.js';
++import { IViewPaneOptions, ViewPane } from '../../../browser/parts/views/viewPane.js';
++import { ViewPaneContainer } from '../../../browser/parts/views/viewPaneContainer.js';
++import { Extensions as ViewExtensions, IViewContainersRegistry, IViewDescriptorService, IViewsRegistry, ViewContainerLocation } from '../../../common/views.js';
++import { KeyCode, KeyMod } from '../../../../base/common/keyCodes.js';
++import { ThemeIcon } from '../../../../base/common/themables.js';
++import { MenuId, MenuRegistry } from '../../../../platform/actions/common/actions.js';
++import { Extensions as ConfigurationExtensions, IConfigurationPropertySchema, IConfigurationRegistry, parseScope } from '../../../../platform/configuration/common/configurationRegistry.js';
++import { ContextKeyExpr, IContextKeyService } from '../../../../platform/contextkey/common/contextkey.js';
++import { KeybindingsRegistry, KeybindingWeight } from '../../../../platform/keybinding/common/keybindingsRegistry.js';
++import { mountExdeliverAgent } from './exdeliverAgentBundle.js';
++import { exdeliverCommands, exdeliverConfigurationProperties } from './exdeliverContributions.js';
++import { exdeliverAgentCss } from './exdeliverAgentStyles.js';
++
++export const EXDELIVER_AGENT_CONTAINER_ID = 'workbench.view.exdeliverAgent';
++export const EXDELIVER_AGENT_VIEW_ID = 'exdeliverCore.nativeAgentView';
++
++/** Host → view: one payload for the view. Answers whether a view took it. */
++const POST_COMMAND = '_exdeliver.agent.post';
++/** View → host: the pane exists; the host answers with what the view needs to start. */
++const ATTACH_COMMAND = 'exdeliverCore.native.attach';
++/** View → host: one message from the view. */
++const MESSAGE_COMMAND = 'exdeliverCore.native.message';
++
++const ATTACH_RETRY_MS = 250;
++const ATTACH_ATTEMPTS = 240;
++
++interface IAgentController {
++	receive(message: object): void;
++	setGlobals(values: object): void;
++	setMode(mode: string): void;
++	setThemeClass(name: string): void;
++	dispose(): void;
++}
++
++interface IAttachResult {
++	readonly globals?: Record<string, unknown>;
++}
++
++/**
++ * The one chat view of a window. It is mounted once and lives as long as the window:
++ * the side bar pane shows it in IDE and World mode and the start screen shows it in
++ * CORE mode, and moving between them moves this element — the conversation, the draft
++ * in the composer and the scroll position move with it.
++ */
++export class ExdeliverAgentSurface {
++
++	private static instance: ExdeliverAgentSurface | undefined;
++
++	static get(instantiationService: IInstantiationService): ExdeliverAgentSurface {
++		if (!ExdeliverAgentSurface.instance) {
++			ExdeliverAgentSurface.instance = instantiationService.createInstance(ExdeliverAgentSurface);
++		}
++		return ExdeliverAgentSurface.instance;
++	}
++
++	static peek(): ExdeliverAgentSurface | undefined {
++		return ExdeliverAgentSurface.instance;
++	}
++
++	readonly element: HTMLElement = $('.exdeliver-agent-host');
++
++	private controller: IAgentController | undefined;
++	private attached = false;
++	/** What the view said before its backend was there to hear it. */
++	private readonly unsent: object[] = [];
++	/** Where the view goes when the start screen lets go of it. */
++	private home: HTMLElement | undefined;
++	private mode = 'ide';
++
++	constructor(
++		@ICommandService private readonly commandService: ICommandService,
++		@IThemeService private readonly themeService: IThemeService,
++	) {
++		this.element.style.height = '100%';
++		this.themeService.onDidColorThemeChange(() => this.controller?.setThemeClass(this.themeClass()));
++		this.attach(0);
++	}
++
++	get currentMode(): string {
++		return this.mode;
++	}
++
++	setHome(container: HTMLElement | undefined): void {
++		this.home = container;
++		if (container && this.mode !== 'core') {
++			container.appendChild(this.element);
++		}
++	}
++
++	/** Show the view in `container`: the start screen takes it from the side bar. */
++	attachTo(container: HTMLElement): void {
++		if (this.element.parentElement !== container) {
++			container.appendChild(this.element);
++		}
++	}
++
++	/** Give the view back to the side bar pane, if there is one. */
++	release(): void {
++		if (this.home) {
++			this.attachTo(this.home);
++		} else {
++			this.element.remove();
++		}
++	}
++
++	setMode(mode: string): void {
++		this.mode = mode;
++		this.controller?.setMode(mode);
++	}
++
++	focusInput(): void {
++		const input = this.element.shadowRoot?.getElementById('agent-input');
++		if (input) {
++			input.focus();
++		}
++	}
++
++	/**
++	 * Hand a payload to the view. Until the backend is attached the view refuses it,
++	 * and the backend keeps it for the view's `ready`.
++	 */
++	post(payload: object): boolean {
++		if (!this.controller || !this.attached) {
++			return false;
++		}
++		this.controller.receive(payload);
++		return true;
++	}
++
++	send(message: object): void {
++		if (!this.attached) {
++			this.unsent.push(message);
++			return;
++		}
++		this.commandService.executeCommand(MESSAGE_COMMAND, message).then(undefined, () => undefined);
++	}
++
++	/**
++	 * The view is drawn at once and its backend joins it: the composer is on screen
++	 * and takes keystrokes while the backend starts, and what the view says in that
++	 * time is kept and delivered in order.
++	 */
++	private attach(attempt: number): void {
++		if (!this.controller) {
++			this.controller = mountExdeliverAgent(this.element, {
++				css: exdeliverAgentCss,
++				themeClass: this.themeClass(),
++				globals: {},
++				postMessage: (message: object) => this.send(message),
++			}) as IAgentController;
++			this.controller.setMode(this.mode);
++		}
++		this.commandService.executeCommand<IAttachResult>(ATTACH_COMMAND).then(result => {
++			this.controller?.setGlobals(result?.globals ?? {});
++			this.attached = true;
++			for (const message of this.unsent.splice(0)) {
++				this.send(message);
++			}
++		}, () => {
++			if (attempt < ATTACH_ATTEMPTS) {
++				setTimeout(() => this.attach(attempt + 1), ATTACH_RETRY_MS);
++			}
++		});
++	}
++
++	private themeClass(): string {
++		switch (this.themeService.getColorTheme().type) {
++			case ColorScheme.LIGHT: return 'vscode-light';
++			case ColorScheme.HIGH_CONTRAST_DARK: return 'vscode-high-contrast';
++			case ColorScheme.HIGH_CONTRAST_LIGHT: return 'vscode-high-contrast vscode-high-contrast-light';
++			default: return 'vscode-dark';
++		}
++	}
++}
++
++class ExdeliverAgentViewPane extends ViewPane {
++
++	private surface: ExdeliverAgentSurface | undefined;
++
++	constructor(
++		options: IViewPaneOptions,
++		@IKeybindingService keybindingService: IKeybindingService,
++		@IContextMenuService contextMenuService: IContextMenuService,
++		@IConfigurationService configurationService: IConfigurationService,
++		@IContextKeyService contextKeyService: IContextKeyService,
++		@IViewDescriptorService viewDescriptorService: IViewDescriptorService,
++		@IInstantiationService instantiationService: IInstantiationService,
++		@IOpenerService openerService: IOpenerService,
++		@IThemeService themeService: IThemeService,
++		@IHoverService hoverService: IHoverService,
++	) {
++		super(options, keybindingService, contextMenuService, configurationService, contextKeyService, viewDescriptorService, instantiationService, openerService, themeService, hoverService);
++	}
++
++	protected override renderBody(container: HTMLElement): void {
++		super.renderBody(container);
++
++		const surface = this.surface = ExdeliverAgentSurface.get(this.instantiationService);
++		surface.setHome(container);
++
++		this._register(toDisposable(() => surface.setHome(undefined)));
++		this._register(this.onDidChangeBodyVisibility(visible => {
++			if (surface.currentMode !== 'core') {
++				surface.send({ type: 'native:visibility', visible });
++			}
++		}));
++	}
++
++	protected override layoutBody(height: number, width: number): void {
++		super.layoutBody(height, width);
++	}
++
++	override focus(): void {
++		super.focus();
++		this.surface?.focusInput();
++	}
++}
++
++CommandsRegistry.registerCommand(POST_COMMAND, (_accessor, payload: object) => ExdeliverAgentSurface.peek()?.post(payload) ?? false);
++
++const agentViewIcon = registerIcon('exdeliver-agent-view-icon', Codicon.hubot, localize('exdeliverAgentViewIcon', 'View icon of the EXdeliver agent view.'));
++
++const viewContainer = Registry.as<IViewContainersRegistry>(ViewExtensions.ViewContainersRegistry).registerViewContainer({
++	id: EXDELIVER_AGENT_CONTAINER_ID,
++	title: localize2('exdeliverAgent.container', "Agent"),
++	ctorDescriptor: new SyncDescriptor(ViewPaneContainer, [EXDELIVER_AGENT_CONTAINER_ID, { mergeViewWithContainerWhenSingleView: true }]),
++	storageId: 'workbench.exdeliverAgent.views.state',
++	icon: agentViewIcon,
++	order: 0,
++}, ViewContainerLocation.Sidebar);
++
++Registry.as<IViewsRegistry>(ViewExtensions.ViewsRegistry).registerViews([{
++	id: EXDELIVER_AGENT_VIEW_ID,
++	name: localize2('exdeliverAgent.view', "Agent"),
++	containerIcon: agentViewIcon,
++	ctorDescriptor: new SyncDescriptor(ExdeliverAgentViewPane),
++	canToggleVisibility: false,
++	canMoveView: true,
++	order: 0,
++}], viewContainer);
++
++// --- what an extension manifest used to declare -----------------------------------------
++//
++// The backend is part of the IDE, so its settings, its commands and its shortcuts are
++// registered by the workbench. The lists are generated from the backend's own package
++// description (exdeliverContributions), so they cannot drift from it.
++
++const exdeliverCategory = localize2('exdeliver.category', "EXdeliver");
++
++const configurationProperties: Record<string, IConfigurationPropertySchema> = {};
++for (const [key, schema] of Object.entries(exdeliverConfigurationProperties)) {
++	const { scope, ...rest } = schema as { scope?: string } & IConfigurationPropertySchema;
++	configurationProperties[key] = { ...rest, scope: typeof scope === 'string' ? parseScope(scope) : undefined };
++}
++Registry.as<IConfigurationRegistry>(ConfigurationExtensions.Configuration).registerConfiguration({
++	id: 'exdeliverCore',
++	title: localize('exdeliver.configuration', "EXdeliver"),
++	type: 'object',
++	properties: configurationProperties,
++});
++
++for (const command of exdeliverCommands) {
++	MenuRegistry.addCommand({ id: command.id, title: command.title, category: exdeliverCategory });
++}
++
++/** The buttons in the title of the Agent view. */
++for (const id of ['exdeliverCore.refresh', 'exdeliverCore.toggleManage', 'exdeliverCore.worldMode']) {
++	const command = exdeliverCommands.find(candidate => candidate.id === id);
++	if (command) {
++		MenuRegistry.appendMenuItem(MenuId.ViewTitle, {
++			command: { id, title: command.title, icon: command.icon ? ThemeIcon.fromId(command.icon) : undefined },
++			when: ContextKeyExpr.equals('view', EXDELIVER_AGENT_VIEW_ID),
++			group: 'navigation',
++		});
++	}
++}
++
++KeybindingsRegistry.registerKeybindingRule({
++	id: 'exdeliverCore.worldMode',
++	weight: KeybindingWeight.WorkbenchContrib,
++	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyW,
++});
++KeybindingsRegistry.registerKeybindingRule({
++	id: 'exdeliverCore.agentFocus',
++	weight: KeybindingWeight.WorkbenchContrib,
++	when: ContextKeyExpr.not('terminalFocus'),
++	primary: KeyMod.CtrlCmd | KeyMod.Alt | KeyCode.KeyA,
++});
++
++import './exdeliverModes.js';
+diff --git a/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverModes.ts b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverModes.ts
+new file mode 100644
+index 00000000..afa01632
+--- /dev/null
++++ b/src/vs/workbench/contrib/exdeliverAgent/browser/exdeliverModes.ts
+@@ -0,0 +1,243 @@
++/*---------------------------------------------------------------------------------------------
++ *  EXdeliver Core IDE: the three modes of a window — CORE, IDE and WORLD.
++ *
++ *  CORE  the start screen: the chat across the window and, below it, the providers,
++ *        agents, skills, plugins and triggers as shelves of cards.
++ *  IDE   the workbench as it is.
++ *  WORLD agent-first: the chat takes the left of the window, the editor and the World
++ *        viewer the right.
++ *
++ *  The title bar switch only shows the mode and asks for another (`exdeliver.setMode`);
++ *  what a mode does to the workbench is decided here.
++ *  Licensed under the MIT License.
++ *--------------------------------------------------------------------------------------------*/
++
++import { $ } from '../../../../base/browser/dom.js';
++import { onUnexpectedError } from '../../../../base/common/errors.js';
++import { Disposable } from '../../../../base/common/lifecycle.js';
++import { CommandsRegistry, ICommandService } from '../../../../platform/commands/common/commands.js';
++import { IContextKey, IContextKeyService, RawContextKey } from '../../../../platform/contextkey/common/contextkey.js';
++import { IInstantiationService } from '../../../../platform/instantiation/common/instantiation.js';
++import { IStorageService, StorageScope, StorageTarget } from '../../../../platform/storage/common/storage.js';
++import { IWorkbenchContribution, registerWorkbenchContribution2, WorkbenchPhase } from '../../../common/contributions.js';
++import { ViewContainerLocation } from '../../../common/views.js';
++import { IWorkbenchLayoutService, Parts } from '../../../services/layout/browser/layoutService.js';
++import { IPaneCompositePartService } from '../../../services/panecomposite/browser/panecomposite.js';
++import { ExdeliverAgentSurface } from './exdeliverAgent.contribution.js';
++
++export type ExdeliverMode = 'core' | 'ide' | 'world';
++
++export const EXDELIVER_SET_MODE_COMMAND = 'exdeliver.setMode';
++export const EXDELIVER_MODE_CONTEXT_KEY = 'exdeliver.mode';
++
++const WORLD_MODE_COMMAND = 'exdeliverCore.worldMode';
++const WORLD_MODE_CONTEXT_KEY = 'exdeliver.worldMode';
++const WORLD_MODE_CONTEXT_KEYS = new Set([WORLD_MODE_CONTEXT_KEY]);
++const WORLD_CLASS = 'exdeliver-world';
++const CORE_CLASS = 'exdeliver-core';
++const AGENT_VIEW_CONTAINER = 'workbench.view.exdeliverAgent';
++
++/** Whether a window that is not in World mode shows the start screen. */
++const PREFER_CORE_STORAGE_KEY = 'exdeliver.mode.preferCore';
++const WORLD_RESTORE_STORAGE_KEY = 'exdeliver.worldLayout.restore';
++
++/** The share of the window the agent takes in World mode, and its bounds in pixels. */
++const AGENT_WIDTH_RATIO = 0.42;
++const AGENT_MIN_WIDTH = 380;
++const AGENT_MAX_WIDTH = 760;
++
++/** What the workbench looked like before World mode rearranged it. */
++interface IWorldLayoutRestore {
++	readonly activityBarHidden: boolean;
++	readonly sideBarHidden: boolean;
++	readonly auxiliaryBarHidden: boolean;
++	readonly sideBarWidth: number;
++}
++
++class ExdeliverModesContribution extends Disposable implements IWorkbenchContribution {
++
++	static readonly ID = 'workbench.contrib.exdeliverModes';
++
++	static instance: ExdeliverModesContribution | undefined;
++
++	private readonly modeKey: IContextKey<string>;
++	private preferCore: boolean;
++	private overlay: HTMLElement | undefined;
++
++	constructor(
++		@IContextKeyService private readonly contextKeyService: IContextKeyService,
++		@ICommandService private readonly commandService: ICommandService,
++		@IInstantiationService private readonly instantiationService: IInstantiationService,
++		@IWorkbenchLayoutService private readonly layoutService: IWorkbenchLayoutService,
++		@IStorageService private readonly storageService: IStorageService,
++	) {
++		super();
++		ExdeliverModesContribution.instance = this;
++
++		this.modeKey = new RawContextKey<string>(EXDELIVER_MODE_CONTEXT_KEY, 'ide').bindTo(this.contextKeyService);
++		this.preferCore = this.storageService.getBoolean(PREFER_CORE_STORAGE_KEY, StorageScope.APPLICATION, true);
++
++		this._register(this.contextKeyService.onDidChangeContext(e => {
++			if (e.affectsSome(WORLD_MODE_CONTEXT_KEYS)) {
++				this.apply();
++			}
++		}));
++		this._register(this.layoutService.onDidLayoutMainContainer(() => this.placeOverlay()));
++
++		this.layoutService.whenRestored.then(() => this.apply(), onUnexpectedError);
++	}
++
++	/**
++	 * World mode belongs to the backend (it opens and closes the viewer and says so
++	 * through a context key), so entering or leaving it is asked of the backend and
++	 * the layout follows the key. CORE and IDE are decided here.
++	 */
++	setMode(mode: ExdeliverMode): void {
++		const world = this.isWorld();
++		if (mode !== 'world') {
++			this.preferCore = mode === 'core';
++			this.storageService.store(PREFER_CORE_STORAGE_KEY, this.preferCore, StorageScope.APPLICATION, StorageTarget.USER);
++		}
++		if ((mode === 'world') !== world) {
++			this.commandService.executeCommand(WORLD_MODE_COMMAND).then(undefined, onUnexpectedError);
++			return;
++		}
++		this.apply();
++	}
++
++	private isWorld(): boolean {
++		return this.contextKeyService.getContextKeyValue<boolean>(WORLD_MODE_CONTEXT_KEY) === true;
++	}
++
++	private apply(): void {
++		const mode: ExdeliverMode = this.isWorld() ? 'world' : this.preferCore ? 'core' : 'ide';
++		this.modeKey.set(mode);
++		this.applyWorldLayout(mode === 'world');
++		this.applyCoreLayout(mode === 'core');
++	}
++
++	// --- CORE: the start screen ------------------------------------------------------------
++
++	private applyCoreLayout(core: boolean): void {
++		const container = this.layoutService.mainContainer;
++		container.classList.toggle(CORE_CLASS, core);
++		const surface = core || ExdeliverAgentSurface.peek() ? ExdeliverAgentSurface.get(this.instantiationService) : undefined;
++		if (core) {
++			if (!this.overlay) {
++				this.overlay = $('.exdeliver-start');
++			}
++			if (this.overlay.parentElement !== container) {
++				container.appendChild(this.overlay);
++			}
++			this.placeOverlay();
++			surface!.setMode('core');
++			surface!.attachTo(this.overlay);
++			surface!.send({ type: 'native:visibility', visible: true });
++			surface!.focusInput();
++			return;
++		}
++		if (this.overlay?.parentElement) {
++			surface?.setMode('ide');
++			surface?.release();
++			this.overlay.remove();
++		}
++	}
++
++	/** The start screen covers the workbench between the title bar and the status bar. */
++	private placeOverlay(): void {
++		if (!this.overlay?.parentElement) {
++			return;
++		}
++		const container = this.layoutService.mainContainer;
++		const frame = container.getBoundingClientRect();
++		// eslint-disable-next-line no-restricted-syntax
++		const titleBar = container.querySelector('.part.titlebar')?.getBoundingClientRect();
++		// eslint-disable-next-line no-restricted-syntax
++		const statusBar = container.querySelector('.part.statusbar')?.getBoundingClientRect();
++		this.overlay.style.top = `${titleBar ? Math.round(titleBar.bottom - frame.top) : 0}px`;
++		this.overlay.style.bottom = `${statusBar && statusBar.height > 0 ? Math.round(frame.bottom - statusBar.top) : 0}px`;
++	}
++
++	// --- WORLD: agent-first ---------------------------------------------------------------
++
++	/**
++	 * The activity bar and the secondary side bar step aside and the agent's side bar
++	 * takes the left part of the window, with the editor and the panel to its right.
++	 * Leaving it puts back what was there; what was there is kept in storage, so a
++	 * window closed in World mode does not reopen without its activity bar.
++	 */
++	private applyWorldLayout(world: boolean): void {
++		const container = this.layoutService.mainContainer;
++		const stored = this.readWorldRestore();
++
++		if (world) {
++			if (container.classList.contains(WORLD_CLASS)) {
++				return;
++			}
++			container.classList.add(WORLD_CLASS);
++			if (!stored) {
++				this.storageService.store(WORLD_RESTORE_STORAGE_KEY, JSON.stringify({
++					activityBarHidden: !this.layoutService.isVisible(Parts.ACTIVITYBAR_PART),
++					sideBarHidden: !this.layoutService.isVisible(Parts.SIDEBAR_PART),
++					auxiliaryBarHidden: !this.layoutService.isVisible(Parts.AUXILIARYBAR_PART),
++					sideBarWidth: this.layoutService.getSize(Parts.SIDEBAR_PART).width,
++				} satisfies IWorldLayoutRestore), StorageScope.WORKSPACE, StorageTarget.MACHINE);
++			}
++			this.layoutService.setPartHidden(true, Parts.ACTIVITYBAR_PART);
++			this.layoutService.setPartHidden(true, Parts.AUXILIARYBAR_PART);
++			this.layoutService.setPartHidden(false, Parts.SIDEBAR_PART);
++			const paneCompositeService = this.instantiationService.invokeFunction(accessor => accessor.get(IPaneCompositePartService));
++			paneCompositeService.openPaneComposite(AGENT_VIEW_CONTAINER, ViewContainerLocation.Sidebar, true).then(() => {
++				if (this.isWorld()) {
++					const wanted = Math.round(this.layoutService.mainContainerDimension.width * AGENT_WIDTH_RATIO);
++					this.setSideBarWidth(Math.max(AGENT_MIN_WIDTH, Math.min(AGENT_MAX_WIDTH, wanted)));
++				}
++			}, onUnexpectedError);
++			return;
++		}
++
++		container.classList.remove(WORLD_CLASS);
++		if (!stored) {
++			return;
++		}
++		this.storageService.remove(WORLD_RESTORE_STORAGE_KEY, StorageScope.WORKSPACE);
++		this.layoutService.setPartHidden(stored.activityBarHidden, Parts.ACTIVITYBAR_PART);
++		this.layoutService.setPartHidden(stored.auxiliaryBarHidden, Parts.AUXILIARYBAR_PART);
++		if (!stored.sideBarHidden && stored.sideBarWidth > 0) {
++			this.setSideBarWidth(stored.sideBarWidth);
++		}
++		this.layoutService.setPartHidden(stored.sideBarHidden, Parts.SIDEBAR_PART);
++	}
++
++	private setSideBarWidth(width: number): void {
++		// A change of width only: the grid keeps the height it gave the part.
++		const current = this.layoutService.getSize(Parts.SIDEBAR_PART).width;
++		this.layoutService.resizePart(Parts.SIDEBAR_PART, width - current, 0);
++	}
++
++	private readWorldRestore(): IWorldLayoutRestore | undefined {
++		const raw = this.storageService.get(WORLD_RESTORE_STORAGE_KEY, StorageScope.WORKSPACE);
++		if (!raw) {
++			return undefined;
++		}
++		try {
++			const value = JSON.parse(raw);
++			return {
++				activityBarHidden: value.activityBarHidden === true,
++				sideBarHidden: value.sideBarHidden === true,
++				auxiliaryBarHidden: value.auxiliaryBarHidden === true,
++				sideBarWidth: Number(value.sideBarWidth) || 0,
++			};
++		} catch {
++			return undefined;
++		}
++	}
++}
++
++CommandsRegistry.registerCommand(EXDELIVER_SET_MODE_COMMAND, (_accessor, mode: unknown) => {
++	if (mode === 'core' || mode === 'ide' || mode === 'world') {
++		ExdeliverModesContribution.instance?.setMode(mode);
++	}
++});
++
++registerWorkbenchContribution2(ExdeliverModesContribution.ID, ExdeliverModesContribution, WorkbenchPhase.BlockRestore);
+diff --git a/src/vs/workbench/workbench.common.main.ts b/src/vs/workbench/workbench.common.main.ts
+--- a/src/vs/workbench/workbench.common.main.ts
++++ b/src/vs/workbench/workbench.common.main.ts
+@@ -436,6 +436,9 @@
+ 
+ // Timeline
+ import './contrib/timeline/browser/timeline.contribution.js';
++
++// EXdeliver agent
++import './contrib/exdeliverAgent/browser/exdeliverAgent.contribution.js';
+ import './contrib/timeline/browser/timeline.service.contribution.js';
+ 
+ // Local History
